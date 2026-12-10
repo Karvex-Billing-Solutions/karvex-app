@@ -17,7 +17,7 @@ import { useConfirm } from '@/components/confirm-context';
 
 const PAGE = 25;
 const STATES = ['all', 'trial', 'pro', 'expired', 'suspended', 'none'] as const;
-const PLAN_NAMES: Record<string, string> = { pro_2y: 'Pro — 2 Years', pro_3y: 'Pro — 3 Years' };
+const PLAN_NAMES: Record<string, string> = { pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years' };
 
 interface Props { userId: string; email: string; onSignOut: () => void | Promise<void> }
 
@@ -184,7 +184,7 @@ function Prices({ userId }: { userId: string }) {
                 notify(`${p.name}: price ${price === null ? 'hidden' : formatINR(price)}`);
               } catch (err) { notify(api.friendlyError(err).message, 'error'); }
             }}>
-              <Field label={`${p.name} (₹)`} className="flex-1">
+              <Field label={`${PLAN_NAMES[p.code] ?? p.name} (₹)`} className="flex-1">
                 <input type="number" min={1} step="0.01" className={inputClass} value={value} onChange={(e) => setEdit({ ...edit, [p.code]: e.target.value })} />
               </Field>
               <button className="btn btn-secondary" disabled={save.isPending}>Save</button>
@@ -277,7 +277,7 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field required label="Plan">
                 <select className={inputClass} value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as 'pro_2y' | 'pro_3y' })}>
-                  <option value="pro_2y">Pro — 2 Years</option><option value="pro_3y">Pro — 3 Years</option>
+                  <option value="pro_2y">Pro 2 years</option><option value="pro_3y">Pro 3 years</option>
                 </select>
               </Field>
               <Field required label="Amount received (₹)"><input type="number" min={1} step="0.01" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>

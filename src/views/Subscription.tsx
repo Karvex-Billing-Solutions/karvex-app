@@ -1,24 +1,12 @@
-import { CheckCircle2 } from 'lucide-react';
 import { useSubscription } from '@/lib/queries';
 import { useNow } from '@/lib/hooks';
 import { useBusiness } from '@/store/session';
 import { formatINR, fmtDay } from '@/lib/format';
 import { SUPPORT_EMAIL } from '@/lib/config';
-import { describeLeft, fmtDateTime, msLeft, planName, stateLabel, statePill } from '@/lib/license';
+import { PLAN_LABELS, describeLeft, fmtDateTime, msLeft, planName, stateLabel, statePill } from '@/lib/license';
 import { LoadError } from '@/components/QueryState';
 
-// Every plan has every feature; plans differ only in how long they last and their price.
-const FEATURES = [
-  'GST sales invoices and purchase bills',
-  'Payments in and out, expenses',
-  'Inventory with stock movements',
-  'Credit notes for returns',
-  'Party ledgers and statements',
-  'GST summary, Profit & Loss and reports',
-  'Print, PDF and Excel export',
-];
-
-const DURATION: Record<string, string> = { trial: '3 days', pro_2y: '2 years', pro_3y: '3 years' };
+const DURATION: Record<string, string> = { pro_2y: '2 years', pro_3y: '3 years' };
 
 export default function Subscription() {
   const { userId, businessId, isOwner, email } = useBusiness();
@@ -42,7 +30,7 @@ export default function Subscription() {
         <div className="card-header">
           <div>
             <h3 className="card-title">Your plan</h3>
-            <p className="text-xs text-slate-500">Plan of the account {email}</p>
+            <p className="text-xs text-slate-500">Signed in as {email}</p>
           </div>
           <span className={`pill ${statePill[s.state]}`}>{stateLabel[s.state]}</span>
         </div>
@@ -85,26 +73,26 @@ export default function Subscription() {
         <div className="card-header">
           <div>
             <h3 className="card-title">Plans</h3>
-            <p className="text-xs text-slate-500">Every plan includes every feature. Plans differ only in how long they last.</p>
+            <p className="text-xs text-slate-500">All plans include the full app. They differ only in how long they run.</p>
           </div>
         </div>
         <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
           {s.plans.map((p) => (
             <div key={p.code} className={`rounded-lg border p-4 ${s.plan === p.code && s.state === 'pro' ? 'border-brand-500' : 'border-slate-200'}`}>
-              <p className="text-sm font-semibold text-slate-900">{p.code === 'trial' ? 'Free Trial — 3 days' : p.name}</p>
+              <p className="text-sm font-semibold text-slate-900">{PLAN_LABELS[p.code] ?? p.name}</p>
               <p className="mt-1 text-xl font-bold text-slate-900">
                 {p.code === 'trial' ? 'Free' : p.priceInr != null ? formatINR(p.priceInr) : <span className="text-sm font-medium text-slate-500">Price to be announced</span>}
               </p>
-              <p className="text-xs text-slate-500">{p.code === 'trial' ? 'Once per account' : `One payment for ${DURATION[p.code]}`}</p>
-              <ul className="mt-3 space-y-1.5">
-                {FEATURES.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-xs text-slate-600"><CheckCircle2 className="h-3.5 w-3.5 mt-0.5 text-emerald-600 shrink-0" />{f}</li>
-                ))}
-              </ul>
+              <p className="text-xs text-slate-500">{p.code === 'trial' ? '3 days, once per account' : `One payment, valid for ${DURATION[p.code]}`}</p>
             </div>
           ))}
         </div>
-        <div className="px-4 pb-4 text-sm text-slate-600 space-y-1">
+        <div className="px-4 pb-4 text-sm text-slate-600 space-y-3">
+          <p>
+            Includes sales invoices and purchase bills, payments, expenses, inventory, credit notes, party ledgers,
+            GST and profit &amp; loss reports, and printing and export to PDF and Excel.
+          </p>
+          <div className="space-y-1">
           <p className="font-semibold text-slate-800">How to buy or renew</p>
           {anyPrice ? (
             <p>
@@ -117,6 +105,7 @@ export default function Subscription() {
               Prices are not published yet. To buy a plan, email <a className="text-brand-700 hover:underline" href={mailto}>{SUPPORT_EMAIL}</a>.
             </p>
           )}
+          </div>
         </div>
       </div>
 

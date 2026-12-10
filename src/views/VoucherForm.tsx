@@ -283,7 +283,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
             <div><p className="stat-label">Total {isSale ? 'Sales' : 'Purchases'}</p><p className="stat-value text-slate-900">{formatINR(t.total)}</p></div>
             <span className="text-slate-500">{isSale ? <ShoppingCart className="h-4 w-4" /> : <Receipt className="h-4 w-4" />}</span>
           </div>
-          <p className="stat-caption">{data?.activeCount ?? 0} bills</p>
+          <p className="stat-caption">{data?.activeCount ?? 0} {(data?.activeCount ?? 0) === 1 ? 'bill' : 'bills'}</p>
         </div>
         <div className="stat">
           <p className="stat-label">{paidLabel}</p>

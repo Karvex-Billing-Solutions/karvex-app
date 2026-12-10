@@ -25,7 +25,7 @@ export function describeLeft(ms: number): string {
 }
 
 export const stateLabel: Record<LicenseState, string> = {
-  trial: 'Free Trial',
+  trial: 'Free trial',
   pro: 'Pro',
   expired: 'Expired',
   suspended: 'Suspended',
@@ -40,9 +40,13 @@ export const statePill: Record<LicenseState, string> = {
   none: 'pill-neutral',
 };
 
-/** Name of the paid plan code, e.g. "Pro — 3 Years". */
+/** Display name of a plan code, e.g. "Pro 3 years". */
+/** Display names for plans (the database keeps its own labels). */
+export const PLAN_LABELS: Record<string, string> = { trial: 'Free trial', pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years' };
+
 export function planName(s: Pick<Subscription, 'plans'>, code: string | null): string {
-  return s.plans.find((p) => p.code === code)?.name ?? '';
+  if (!code) return '';
+  return PLAN_LABELS[code] ?? s.plans.find((p) => p.code === code)?.name ?? '';
 }
 
 /** Long date with time in Indian time, e.g. "12 Dec 2026, 4:05 pm". */

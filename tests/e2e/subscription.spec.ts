@@ -15,10 +15,10 @@ test('a trial shows the time left from the server, and the plans page shows no i
   await expect(page.getByText(/Free trial: 2 days 5 hours left/)).toBeVisible();
   await page.getByRole('button', { name: 'View plans' }).click();
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
-  for (const name of ['Free Trial — 3 days', 'Pro — 2 Years', 'Pro — 3 Years']) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  for (const name of ['Free trial', 'Pro 2 years', 'Pro 3 years']) await expect(page.getByText(name, { exact: true }).last()).toBeVisible();
   await expect(page.getByText('Price to be announced')).toHaveCount(2);
-  // The same features under every plan.
-  await expect(page.getByText('Credit notes for returns')).toHaveCount(3);
+  // Every plan has the same features, so they are listed once.
+  await expect(page.getByText(/Includes sales invoices and purchase bills/)).toHaveCount(1);
   await expect(page.getByText('Prices are not published yet.')).toBeVisible();
   await expect(page.getByRole('button', { name: /buy|checkout|pay now/i })).toHaveCount(0);
   // The plan is read once for the session, not on every screen.
@@ -88,7 +88,7 @@ test('an administrator activates a plan with a payment reference after typing a 
   await page.getByText(BOB.email).click();
   await page.getByLabel('Amount received (₹)').fill('6999');
   await page.getByLabel('Payment reference (UTR / bank ref)').fill('UTR123456789');
-  await page.getByRole('combobox').filter({ hasText: 'Pro — 3 Years' }).selectOption('pro_3y');
+  await page.getByRole('combobox').filter({ hasText: 'Pro 3 years' }).selectOption('pro_3y');
   await page.getByRole('button', { name: 'Activate', exact: true }).click();
   await page.getByLabel('Type ACTIVATE to confirm').fill('ACTIVATE');
   await page.getByRole('button', { name: 'Activate', exact: true }).last().click();

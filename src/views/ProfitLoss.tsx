@@ -87,7 +87,7 @@ export default function ProfitLoss() {
         <div className="card p-4">
           <p className="stat-label">Revenue (Net of Discount)</p>
           <p className="stat-value text-emerald-700">{formatINR(data.revenue)}</p>
-          <p className="text-xs text-slate-500 mt-1">{data.salesCount} sales in range</p>
+          <p className="text-xs text-slate-500 mt-1">{data.salesCount} {data.salesCount === 1 ? 'sale' : 'sales'} in range</p>
         </div>
         <div className="card p-4">
           <p className="stat-label">Cost of Goods Sold</p>
