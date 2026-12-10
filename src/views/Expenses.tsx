@@ -1,74 +1,97 @@
-import { useState } from 'react';
-import { useStore, type Expense, type PayMode } from '@/store/StoreContext';
-import { formatINR, fmtShort, todayISO, round2 } from '@/lib/format';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { PAY_MODES, type Expense, type PayMode } from '@/lib/types';
+import { formatINR, fmtShort, todayISO } from '@/lib/format';
+import { Plus, Pencil, Ban } from 'lucide-react';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
-import { useToast } from '@/components/Toast';
-import { useConfirm } from '@/components/ConfirmProvider';
+import Pager from '@/components/Pager';
+import { LoadError } from '@/components/QueryState';
+import * as api from '@/lib/api';
+import { useExpenses, useSave } from '@/lib/queries';
+import { requestKey, usePage } from '@/lib/hooks';
+import { useBusiness } from '@/store/session';
+import { useToast } from '@/components/toast-context';
+import { useConfirm } from '@/components/confirm-context';
 import ExportButtons from '@/components/ExportButtons';
 import { fmtDate, type ExportDoc } from '@/lib/exporter';
 import { useBusy } from '@/lib/useBusy';
 
 const CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport', 'Marketing', 'Maintenance', 'Misc'];
-const MODES: PayMode[] = ['Cash', 'UPI', 'Bank', 'Cheque'];
+const PAGE = 50;
 
 const blank = () => ({ date: todayISO(), category: 'Misc', description: '', amount: 0, mode: 'Cash' as PayMode });
 
 export default function Expenses() {
-  const { expenses, saveExpense, deleteExpense } = useStore();
+  const { canWrite, businessId } = useBusiness();
   const { notify } = useToast();
-  const { confirm } = useConfirm();
+  const { ask } = useConfirm();
   const [busy, run] = useBusy();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(blank);
   const [filter, setFilter] = useState('All');
+  const [page, setPage] = usePage(filter);
+  const key = useRef(requestKey());
+  const list = useExpenses({ category: filter, page, size: PAGE });
+  const saveExpense = useSave('expense', (b, a: { id?: string; key: string; form: typeof form }) => api.saveExpense(b, a.id, a.form, a.key));
+  const cancelExpense = useSave('expense', (b, a: { id: string; reason: string }) => api.cancelExpense(b, a.id, a.reason));
 
-  const openAdd = () => { setEditId(null); setForm(blank()); setOpen(true); };
-  const openEdit = (e: Expense) => { setEditId(e.id); setForm({ date: e.date, category: e.category, description: e.description, amount: e.amount, mode: e.mode }); setOpen(true); };
+  const openAdd = () => { setEditId(null); setForm(blank()); key.current = requestKey(); setOpen(true); };
+  const openEdit = (e: Expense) => { setEditId(e.id); setForm({ date: e.date, category: e.category, description: e.description, amount: e.amount, mode: e.mode }); key.current = requestKey(); setOpen(true); };
 
   const save = () => run(async () => {
-    const res = await saveExpense(form, editId ?? undefined);
-    if (!res.ok) { notify(res.error, 'error'); return; }
-    notify(editId ? 'Expense updated' : 'Expense added');
-    setOpen(false);
+    try {
+      await saveExpense.mutateAsync({ id: editId ?? undefined, key: key.current, form });
+      notify(editId ? 'Expense updated' : 'Expense added');
+      setOpen(false);
+    } catch (e) {
+      notify(api.friendlyError(e).message, 'error');
+    }
   });
 
   const remove = async (e: Expense) => {
-    const ok = await confirm({ title: 'Delete expense?', message: `"${e.description}" (${formatINR(e.amount)}) will be removed.`, confirmLabel: 'Delete' });
-    if (!ok) return;
-    const res = await run(() => deleteExpense(e.id));
-    if (!res) return;
-    if (res.ok) notify('Expense deleted', 'info'); else notify(res.error, 'error');
+    const reason = await ask({
+      title: 'Cancel expense?',
+      message: `"${e.description}" (${formatINR(e.amount)}) will be marked cancelled and left out of totals. It stays in the audit trail.`,
+      confirmLabel: 'Cancel expense', inputLabel: 'Reason for cancelling', placeholder: 'e.g. Entered twice', required: true,
+    });
+    if (reason === null) return;
+    await run(async () => {
+      try {
+        await cancelExpense.mutateAsync({ id: e.id, reason });
+        notify('Expense cancelled', 'info');
+      } catch (err) {
+        notify(api.friendlyError(err).message, 'error');
+      }
+    });
   };
 
-  const categories = [...new Set([...CATEGORIES, ...expenses.map((e) => e.category)])];
-  const filtered = (filter === 'All' ? expenses : expenses.filter((e) => e.category === filter)).slice().sort((a, b) => b.date.localeCompare(a.date));
-  const total = round2(filtered.reduce((s, e) => s + e.amount, 0));
-  const byCategory = categories
-    .map((c) => ({ c, total: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amount, 0) }))
-    .filter((x) => x.total > 0)
-    .sort((a, b) => b.total - a.total);
+  const rows = list.data?.rows ?? [];
+  const total = list.data?.total ?? 0;
+  const byCategory = (list.data?.byCategory ?? []).filter((x) => x.total > 0).map((x) => ({ c: x.category, total: x.total }));
+  const categories = [...new Set([...CATEGORIES, ...byCategory.map((x) => x.c), ...(filter !== 'All' ? [filter] : [])])];
 
-  const exportDoc = (): ExportDoc => ({
-    title: 'Expenses',
-    subtitle: filter === 'All' ? undefined : `Category: ${filter}`,
-    filename: 'expenses',
-    tables: [{
-      name: 'Expenses',
-      columns: [{ header: 'Date' }, { header: 'Category' }, { header: 'Description' }, { header: 'Mode' }, { header: 'Amount', kind: 'money' }],
-      rows: filtered.map((e) => [fmtDate(e.date), e.category, e.description, e.mode, e.amount]),
-      footer: ['Total', '', '', '', total],
-    }],
-  });
+  const exportDoc = async (): Promise<ExportDoc> => {
+    const all = await api.listAllExpenses(businessId, { category: filter });
+    return {
+      title: 'Expenses',
+      subtitle: filter === 'All' ? undefined : `Category: ${filter}`,
+      filename: 'expenses',
+      tables: [{
+        name: 'Expenses',
+        columns: [{ header: 'Date' }, { header: 'Category' }, { header: 'Description' }, { header: 'Mode' }, { header: 'Amount', kind: 'money' }],
+        rows: all.map((e) => [fmtDate(e.date), e.category, e.description, e.mode, e.amount]),
+        footer: ['Total', '', '', '', total],
+      }],
+    };
+  };
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="stat">
           <p className="stat-label">Total Expenses</p>
-          <p className="stat-value text-rose-700">{formatINR(expenses.reduce((s, e) => s + e.amount, 0))}</p>
+          <p className="stat-value text-rose-700">{formatINR(list.data?.allTotal ?? 0)}</p>
         </div>
         <div className="stat">
           <p className="stat-label">Categories Used</p>
@@ -92,11 +115,14 @@ export default function Expenses() {
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <ExportButtons build={exportDoc} />
-            <button onClick={openAdd} className="btn btn-primary">
-              <Plus className="h-4 w-4" /> Add Expense
-            </button>
+            {canWrite && (
+              <button onClick={openAdd} className="btn btn-primary">
+                <Plus className="h-4 w-4" /> Add Expense
+              </button>
+            )}
           </div>
         </div>
+        {list.isError && <div className="p-3"><LoadError error={list.error} onRetry={() => list.refetch()} /></div>}
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -110,10 +136,11 @@ export default function Expenses() {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 && (
-                <tr><td colSpan={6} className="empty-state">No expenses yet. Click "Add Expense" to record one.</td></tr>
+              {list.isPending && <tr><td colSpan={6} className="empty-state">Loading…</td></tr>}
+              {list.isSuccess && rows.length === 0 && (
+                <tr><td colSpan={6} className="empty-state">{filter !== 'All' ? 'No expenses in this category.' : `No expenses yet.${canWrite ? ' Click "Add Expense" to record one.' : ''}`}</td></tr>
               )}
-              {filtered.map((e) => (
+              {rows.map((e) => (
                 <tr key={e.id}>
                   <td className="text-slate-500 whitespace-nowrap">{fmtShort(e.date)}</td>
                   <td><span className="pill pill-neutral">{e.category}</span></td>
@@ -121,10 +148,12 @@ export default function Expenses() {
                   <td className="text-slate-500">{e.mode}</td>
                   <td className="text-right font-semibold text-rose-700">{formatINR(e.amount)}</td>
                   <td>
-                    <div className="flex items-center justify-end gap-1">
-                      <button onClick={() => openEdit(e)} aria-label="Edit expense" className="icon-btn"><Pencil className="h-4 w-4" /></button>
-                      <button onClick={() => remove(e)} aria-label="Delete expense" className="icon-btn icon-btn-danger"><Trash2 className="h-4 w-4" /></button>
-                    </div>
+                    {canWrite && (
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => openEdit(e)} aria-label="Edit expense" className="icon-btn"><Pencil className="h-4 w-4" /></button>
+                        <button onClick={() => remove(e)} disabled={busy} aria-label="Cancel expense" title="Cancel" className="icon-btn icon-btn-danger"><Ban className="h-4 w-4" /></button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -138,6 +167,7 @@ export default function Expenses() {
             </tfoot>
           </table>
         </div>
+        <Pager page={page} size={PAGE} count={list.data?.count ?? 0} onPage={setPage} loading={list.isFetching} />
       </div>
 
       <Modal
@@ -158,11 +188,11 @@ export default function Expenses() {
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="Description" className="sm:col-span-2"><input className={inputClass} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+          <Field label="Description" className="sm:col-span-2"><input className={inputClass} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <Field label="Amount (₹)"><input type="number" min={0} step="0.01" className={inputClass} value={form.amount || ''} placeholder="0" onChange={(e) => setForm({ ...form, amount: +e.target.value })} /></Field>
           <Field label="Payment Mode">
             <select className={inputClass} value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value as PayMode })}>
-              {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+              {PAY_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </Field>
         </div>

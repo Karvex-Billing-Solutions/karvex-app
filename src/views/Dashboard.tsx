@@ -1,65 +1,59 @@
-import { useMemo } from 'react';
 import { Wallet, CreditCard, TrendingUp, Receipt, Rocket } from 'lucide-react';
 import SummaryCard from '@/components/SummaryCard';
 import ProfitLossChart from '@/components/ProfitLossChart';
-import TransactionsTable, { useActivity } from '@/components/TransactionsTable';
+import TransactionsTable from '@/components/TransactionsTable';
 import StatPill from '@/components/StatPill';
 import ExportButtons from '@/components/ExportButtons';
+import { LoadError, Loading } from '@/components/QueryState';
 import type { ViewKey } from '@/components/Sidebar';
-import { useStore } from '@/store/StoreContext';
-import { formatINR, fmtDay as fmtDate, monthStart, todayISO, round2 } from '@/lib/format';
-import { computePnL } from '@/lib/pnl';
+import { useBusiness } from '@/store/session';
+import { useDashboard } from '@/lib/queries';
+import { recentActivity } from '@/lib/api';
+import { formatINR, fmtDay as fmtDate, todayISO, round2 } from '@/lib/format';
 import { type ExportDoc } from '@/lib/exporter';
 
 export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
-  const { vouchers, expenses, partyBalances, bills, lowStock, isEmpty, company, loadSampleData, mode } = useStore();
-  const activity = useActivity();
+  const { company, businessId } = useBusiness();
+  const q = useDashboard();
 
-  const stats = useMemo(() => {
-    const customers = partyBalances.filter((p) => p.type === 'Customer' && p.balance > 0);
-    const suppliers = partyBalances.filter((p) => p.type === 'Supplier' && p.balance > 0);
-    const month = computePnL(vouchers, expenses, monthStart(), todayISO());
-    const monthSales = round2(vouchers.filter((v) => v.kind === 'Sale' && v.date >= monthStart()).reduce((s, v) => s + v.total, 0));
-    const overdue = vouchers.filter((v) => v.kind === 'Sale' && bills[v.id]?.status === 'Overdue');
+  if (q.isPending) return <div className="card"><Loading /></div>;
+  if (q.isError) return <LoadError error={q.error} onRetry={() => q.refetch()} />;
+  const stats = q.data;
+
+  const exportDoc = async (): Promise<ExportDoc> => {
+    const activity = await recentActivity(businessId, 20);
     return {
-      receivable: round2(customers.reduce((s, p) => s + p.balance, 0)), customerCount: customers.length,
-      payable: round2(suppliers.reduce((s, p) => s + p.balance, 0)), supplierCount: suppliers.length,
-      month, monthSales,
-      overdue: overdue.length, overdueAmount: round2(overdue.reduce((s, v) => s + (bills[v.id]?.balance ?? 0), 0)),
+      title: 'Dashboard',
+      subtitle: `As on ${fmtDate(todayISO())}`,
+      filename: 'dashboard',
+      tables: [
+        {
+          name: 'Summary',
+          columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
+          rows: [
+            ['To receive from customers', stats.receivable],
+            ['To pay suppliers', stats.payable],
+            ['Sales this month (incl. GST)', stats.month.salesTotal],
+            ['Expenses this month', stats.month.operatingExpenses],
+            ['Net profit this month', stats.month.netProfit],
+          ],
+        },
+        {
+          name: 'GST This Month',
+          columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
+          rows: [['GST collected (output)', stats.month.gstOut], ['GST paid (input)', stats.month.gstIn]],
+          footer: ['Net GST payable', round2(stats.month.gstOut - stats.month.gstIn)],
+        },
+        {
+          name: 'Recent Activity',
+          columns: [{ header: 'Party / Description' }, { header: 'Type' }, { header: 'Details' }, { header: 'Date' }, { header: 'Amount', kind: 'money' }],
+          rows: activity.map((t) => [t.party, t.category, t.detail, fmtDate(t.date), t.direction === 'out' ? -t.amount : t.amount]),
+        },
+      ],
     };
-  }, [vouchers, expenses, partyBalances, bills]);
+  };
 
-  const exportDoc = (): ExportDoc => ({
-    title: 'Dashboard',
-    subtitle: `As on ${fmtDate(todayISO())}`,
-    filename: 'dashboard',
-    tables: [
-      {
-        name: 'Summary',
-        columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
-        rows: [
-          ['To receive from customers', stats.receivable],
-          ['To pay suppliers', stats.payable],
-          ['Sales this month (incl. GST)', stats.monthSales],
-          ['Expenses this month', stats.month.operatingExpenses],
-          ['Net profit this month', stats.month.netProfit],
-        ],
-      },
-      {
-        name: 'GST This Month',
-        columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
-        rows: [['GST collected (output)', stats.month.gstOut], ['GST paid (input)', stats.month.gstIn]],
-        footer: ['Net GST payable', round2(stats.month.gstOut - stats.month.gstIn)],
-      },
-      {
-        name: 'Recent Activity',
-        columns: [{ header: 'Party / Description' }, { header: 'Type' }, { header: 'Details' }, { header: 'Date' }, { header: 'Amount', kind: 'money' }],
-        rows: activity.slice(0, 20).map((t) => [t.party, t.category, t.detail, fmtDate(t.date), t.direction === 'out' ? -t.amount : t.amount]),
-      },
-    ],
-  });
-
-  if (isEmpty) {
+  if (stats.isEmpty) {
     return (
       <div className="card p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-4">
         <Rocket className="h-8 w-8 text-brand-700 mx-auto" />
@@ -73,7 +67,6 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
         <div className="flex flex-wrap justify-center gap-2 pt-2">
           <button className="btn btn-primary" onClick={() => onNavigate('settings')}>Open Settings</button>
           <button className="btn btn-secondary" onClick={() => onNavigate('inventory')}>Add Items</button>
-          {mode === 'local' && <button className="btn btn-ghost" onClick={loadSampleData}>Try with sample data</button>}
         </div>
       </div>
     );
@@ -84,10 +77,10 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
       <div className="flex justify-end"><ExportButtons build={exportDoc} /></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <SummaryCard label="To Receive" value={formatINR(stats.receivable)} icon={TrendingUp} tone="emerald"
-          caption={`From ${stats.customerCount} customer${stats.customerCount === 1 ? '' : 's'}`} />
+          caption={`From ${stats.customersOwing} customer${stats.customersOwing === 1 ? '' : 's'}`} />
         <SummaryCard label="To Pay" value={formatINR(stats.payable)} icon={CreditCard} tone="rose"
-          caption={`To ${stats.supplierCount} supplier${stats.supplierCount === 1 ? '' : 's'}`} />
-        <SummaryCard label="Sales This Month" value={formatINR(stats.monthSales)} icon={Receipt} tone="sky"
+          caption={`To ${stats.suppliersOwed} supplier${stats.suppliersOwed === 1 ? '' : 's'}`} />
+        <SummaryCard label="Sales This Month" value={formatINR(stats.month.salesTotal)} icon={Receipt} tone="sky"
           caption={`${stats.month.salesCount} invoice${stats.month.salesCount === 1 ? '' : 's'}, incl. GST`} />
         <SummaryCard label="Expenses This Month" value={formatINR(stats.month.operatingExpenses)} icon={Wallet} tone="amber"
           caption={`${stats.month.expenseCount} entr${stats.month.expenseCount === 1 ? 'y' : 'ies'}`} />
@@ -103,7 +96,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
           <div className="space-y-3">
             <StatPill label="GST Collected (Output)" value={formatINR(stats.month.gstOut)} tone="emerald" />
             <StatPill label="GST Paid (Input)" value={formatINR(stats.month.gstIn)} tone="rose" />
-            <StatPill label="Net GST Payable" value={formatINR(stats.month.gstOut - stats.month.gstIn)} tone="neutral" />
+            <StatPill label="Net GST Payable" value={formatINR(round2(stats.month.gstOut - stats.month.gstIn))} tone="neutral" />
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
             <button onClick={() => onNavigate('sales')} className="text-left p-3 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-400">
@@ -113,7 +106,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
             </button>
             <button onClick={() => onNavigate('inventory')} className="text-left p-3 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-400">
               <p className="stat-label">Low stock items</p>
-              <p className={`text-lg font-semibold ${lowStock.length ? 'text-amber-700' : 'text-slate-900'}`}>{lowStock.length}</p>
+              <p className={`text-lg font-semibold ${stats.lowStock ? 'text-amber-700' : 'text-slate-900'}`}>{stats.lowStock}</p>
               <p className="stat-caption">At or below reorder level</p>
             </button>
           </div>

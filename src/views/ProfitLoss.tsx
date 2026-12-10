@@ -1,17 +1,35 @@
-import { useMemo, useState } from 'react';
-import { useStore } from '@/store/StoreContext';
-import { formatINR, monthStart, todayISO } from '@/lib/format';
+import { useState } from 'react';
+import { formatINR, monthStart, round2, todayISO } from '@/lib/format';
 import Field, { inputClass } from '@/components/Field';
-import { computePnL } from '@/lib/pnl';
 import ExportButtons from '@/components/ExportButtons';
+import { LoadError } from '@/components/QueryState';
 import { fmtDate, type ExportDoc } from '@/lib/exporter';
+import { usePnl } from '@/lib/queries';
+import type { PnL } from '@/lib/types';
+
+const ZERO: PnL = {
+  revenue: 0, cogs: 0, grossProfit: 0, operatingExpenses: 0, netProfit: 0, purchases: 0, gstOut: 0, gstIn: 0,
+  salesTotal: 0, salesCount: 0, purchaseCount: 0, expenseCount: 0,
+};
+
+function Row({ label, value, tone, percent }: { label: string; value: number; tone?: 'pos' | 'neg' | 'muted'; percent?: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
+      <span className="text-sm text-slate-600">{label}</span>
+      <span className={`text-sm font-semibold ${tone === 'pos' ? 'text-emerald-700' : tone === 'neg' ? 'text-rose-700' : 'text-slate-800'}`}>
+        {percent ? `${value.toFixed(1)}%` : formatINR(value)}
+      </span>
+    </div>
+  );
+}
 
 export default function ProfitLoss() {
-  const { vouchers, expenses } = useStore();
   const [from, setFrom] = useState(() => monthStart());
   const [to, setTo] = useState(todayISO);
 
-  const data = useMemo(() => computePnL(vouchers, expenses, from, to), [vouchers, expenses, from, to]);
+  // Calculated by the database from saved bills and expenses (cancelled ones excluded).
+  const q = usePnl(from, to);
+  const data = q.data ?? ZERO;
 
   const exportDoc = (): ExportDoc => {
     const pct = (n: number) => `${(data.revenue ? (n / data.revenue) * 100 : 0).toFixed(1)}%`;
@@ -35,7 +53,7 @@ export default function ProfitLoss() {
           name: 'GST Summary',
           columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
           rows: [['Output GST (collected on sales)', data.gstOut], ['Input GST (paid on purchases)', data.gstIn]],
-          footer: ['Net GST Payable', data.gstOut - data.gstIn],
+          footer: ['Net GST Payable', round2(data.gstOut - data.gstIn)],
         },
         {
           name: 'Margins',
@@ -45,15 +63,6 @@ export default function ProfitLoss() {
       ],
     };
   };
-
-  const Row = ({ label, value, tone, percent }: { label: string; value: number; tone?: 'pos' | 'neg' | 'muted'; percent?: boolean }) => (
-    <div className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
-      <span className="text-sm text-slate-600">{label}</span>
-      <span className={`text-sm font-semibold ${tone === 'pos' ? 'text-emerald-700' : tone === 'neg' ? 'text-rose-700' : 'text-slate-800'}`}>
-        {percent ? `${value.toFixed(1)}%` : formatINR(value)}
-      </span>
-    </div>
-  );
 
   return (
     <div className="space-y-4">
@@ -71,7 +80,10 @@ export default function ProfitLoss() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {q.isError && <LoadError error={q.error} onRetry={() => q.refetch()} />}
+      {from > to && <p className="text-sm text-red-700">The start date must be on or before the end date.</p>}
+
+      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-4 ${q.isFetching ? 'opacity-70' : ''}`}>
         <div className="card p-4">
           <p className="stat-label">Revenue (Net of Discount)</p>
           <p className="stat-value text-emerald-700">{formatINR(data.revenue)}</p>
@@ -111,7 +123,7 @@ export default function ProfitLoss() {
           <Row label="Input GST (paid on purchases)" value={data.gstIn} tone="neg" />
           <div className="flex items-center justify-between py-2.5 bg-slate-100 -mx-4 px-4 mt-1 border-t-2 border-slate-300 rounded-b-lg">
             <span className="text-sm font-semibold text-slate-700">Net GST Payable</span>
-            <span className="text-sm font-semibold text-amber-700">{formatINR(data.gstOut - data.gstIn)}</span>
+            <span className="text-sm font-semibold text-amber-700">{formatINR(round2(data.gstOut - data.gstIn))}</span>
           </div>
         </div>
         <div className="card p-4">

@@ -268,7 +268,7 @@ export function exportExcel(doc: ExportDoc, company = ''): void {
     ...doc.tables.map((t, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(doc, t, company)) })),
   ];
 
-  const blob = new Blob([zip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const blob = new Blob([zip(files) as Uint8Array<ArrayBuffer>], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   download(blob, `${safeName(doc.filename)}.xlsx`);
 }
 
@@ -340,6 +340,8 @@ export function exportPdf(doc: ExportDoc, company = ''): void {
 export function printDocument(html: string, filename: string): void {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
+  // No scripts run inside the printed document; it may only open the print dialog.
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   const previousTitle = document.title;
 

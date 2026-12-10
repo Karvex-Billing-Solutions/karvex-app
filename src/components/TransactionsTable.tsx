@@ -1,45 +1,18 @@
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
-import { useStore } from '@/store/StoreContext';
+import { useActivity } from '@/lib/queries';
 import { formatINR, fmtShort } from '@/lib/format';
+import type { Activity } from '@/lib/api';
+import { LoadError } from './QueryState';
 import type { ViewKey } from './Sidebar';
 
-export interface Activity {
-  id: string;
-  date: string;
-  sortKey: string;
-  party: string;
-  category: 'Sale' | 'Purchase' | 'Payment In' | 'Payment Out' | 'Expense';
-  detail: string;
-  amount: number;
-  direction: 'in' | 'out' | 'none';
-  view: ViewKey;
-}
+const viewOf: Record<Activity['category'], ViewKey> = {
+  Sale: 'sales', Purchase: 'purchases', 'Payment In': 'paymentIn', 'Payment Out': 'paymentOut', Expense: 'expenses',
+};
 
-/** Latest sales, purchases, payments and expenses, newest first. */
-export function useActivity(): Activity[] {
-  const { vouchers, payments, expenses, bills } = useStore();
-  const rows: Activity[] = [
-    ...vouchers.map((v) => ({
-      id: v.id, date: v.date, sortKey: `${v.date}${v.createdAt}`, party: v.partyName,
-      category: v.kind, detail: `${v.number} · ${bills[v.id]?.status ?? ''}`, amount: v.total, direction: 'none' as const,
-      view: (v.kind === 'Sale' ? 'sales' : 'purchases') as ViewKey,
-    })),
-    ...payments.map((p) => ({
-      id: p.id, date: p.date, sortKey: p.date, party: p.partyName,
-      category: (p.kind === 'In' ? 'Payment In' : 'Payment Out') as Activity['category'], detail: p.mode,
-      amount: p.amount, direction: (p.kind === 'In' ? 'in' : 'out') as Activity['direction'],
-      view: (p.kind === 'In' ? 'paymentIn' : 'paymentOut') as ViewKey,
-    })),
-    ...expenses.map((e) => ({
-      id: e.id, date: e.date, sortKey: e.date, party: e.description, category: 'Expense' as const,
-      detail: `${e.category} · ${e.mode}`, amount: e.amount, direction: 'out' as const, view: 'expenses' as ViewKey,
-    })),
-  ];
-  return rows.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
-}
-
+/** Latest sales, purchases, payments and expenses, newest first (from the server). */
 export default function TransactionsTable({ limit = 8, onNavigate }: { limit?: number; onNavigate?: (v: ViewKey) => void }) {
-  const rows = useActivity().slice(0, limit);
+  const q = useActivity(limit);
+  const rows = q.data ?? [];
   return (
     <div className="card overflow-hidden">
       <div className="card-header !flex-row">
@@ -48,6 +21,7 @@ export default function TransactionsTable({ limit = 8, onNavigate }: { limit?: n
           <p className="text-xs text-slate-500">Latest bills, payments and expenses</p>
         </div>
       </div>
+      {q.isError && <div className="p-3"><LoadError error={q.error} onRetry={() => q.refetch()} /></div>}
       <div className="table-wrap">
         <table className="data-table">
           <thead>
@@ -60,11 +34,12 @@ export default function TransactionsTable({ limit = 8, onNavigate }: { limit?: n
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && (
+            {q.isPending && <tr><td colSpan={5} className="empty-state">Loading…</td></tr>}
+            {q.isSuccess && rows.length === 0 && (
               <tr><td colSpan={5} className="empty-state">Nothing recorded yet. Start with Inventory, then add a sale or purchase.</td></tr>
             )}
             {rows.map((t) => (
-              <tr key={`${t.category}-${t.id}`} className={onNavigate ? 'cursor-pointer' : ''} onClick={() => onNavigate?.(t.view)}>
+              <tr key={`${t.category}-${t.id}`} className={onNavigate ? 'cursor-pointer' : ''} onClick={() => onNavigate?.(viewOf[t.category])}>
                 <td>
                   <div className="flex items-center gap-2">
                     <span className={`h-6 w-6 shrink-0 rounded-full flex items-center justify-center ${t.direction === 'in' ? 'bg-emerald-50 text-emerald-800' : t.direction === 'out' ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-600'}`}>

@@ -23,3 +23,12 @@ dist-ssr
 .env
 
 *.tsbuildinfo
+
+# Test output
+.cache/
+dist-e2e/
+dist-e2e-noconfig/
+test-results/
+playwright-report/
+coverage/
+.wrangler/

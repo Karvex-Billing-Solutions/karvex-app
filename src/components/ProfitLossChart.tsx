@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { TrendingUp, TrendingDown } from 'lucide-react';
-import { useStore } from '@/store/StoreContext';
-import { formatINR } from '@/lib/format';
+import { useBusiness } from '@/store/session';
+import { formatINR, parseISODate, round2, toISODate } from '@/lib/format';
 import { inputClass } from '@/components/Field';
-import { computePnL, parseISODate, toISODate } from '@/lib/pnl';
+import { usePnl, usePnlSeries } from '@/lib/queries';
 
 type Preset = 'month' | '3m' | '6m' | 'fy' | 'custom';
 
@@ -76,7 +76,7 @@ const fmtDate = (s: string) =>
   parseISODate(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export default function ProfitLossChart() {
-  const { vouchers, expenses, preferences } = useStore();
+  const { preferences } = useBusiness();
   const [preset, setPreset] = useState<Preset>('6m');
   const [custom, setCustom] = useState(() => presetRange('6m', preferences.fiscalYearStart));
 
@@ -89,14 +89,23 @@ export default function ProfitLossChart() {
     setPreset(p);
   };
 
-  const { bars, total } = useMemo(() => {
-    const bars = buildBuckets(range.from, range.to).map((b) => {
-      const p = computePnL(vouchers, expenses, b.from, b.to);
-      return { ...b, income: p.revenue, costs: p.cogs + p.operatingExpenses, net: p.netProfit };
+  const buckets = useMemo(() => buildBuckets(range.from, range.to), [range.from, range.to]);
+  // buildBuckets uses days for ranges up to 31 days, months otherwise; ask the server for the same.
+  const bucketKind = invalidRange || (parseISODate(range.to).getTime() - parseISODate(range.from).getTime()) / 86_400_000 + 1 <= 31 ? 'day' : 'month';
+  const series = usePnlSeries(range.from, range.to, bucketKind, !invalidRange);
+  const totalQ = usePnl(range.from, range.to, !invalidRange);
+  const total = invalidRange ? null : totalQ.data ?? null;
+
+  const bars = useMemo(() => {
+    const byKey = new Map((series.data ?? []).map((r) => [r.bucket.slice(0, 10), r]));
+    return buckets.map((b) => {
+      const r = byKey.get(b.key);
+      const income = r?.revenue ?? 0;
+      const costs = round2((r?.cogs ?? 0) + (r?.expenses ?? 0));
+      return { ...b, income, costs, net: round2(income - costs) };
     });
-    const total = invalidRange ? null : computePnL(vouchers, expenses, range.from, range.to);
-    return { bars, total };
-  }, [vouchers, expenses, range.from, range.to, invalidRange]);
+  }, [buckets, series.data]);
+  const failed = series.isError || totalQ.isError;
 
   const maxPos = Math.max(0, ...bars.map((b) => b.net));
   const maxNeg = Math.max(0, ...bars.map((b) => -b.net));
@@ -168,7 +177,12 @@ export default function ProfitLossChart() {
         {/* zero baseline */}
         <div className="absolute inset-x-0 border-t border-slate-400" style={{ top: `${zeroPct}%` }} />
 
-        {!hasActivity && (
+        {failed && (
+          <div className="absolute inset-0 flex items-center justify-center z-10">
+            <p className="text-sm text-red-700 bg-white px-3">Could not load figures. <button className="underline" onClick={() => { series.refetch(); totalQ.refetch(); }}>Try again</button></p>
+          </div>
+        )}
+        {!failed && !series.isPending && !hasActivity && (
           <div className="absolute inset-0 flex items-center justify-center">
             <p className="text-sm text-slate-600 bg-white px-3 text-slate-600">No sales, purchases or expenses in this period</p>
           </div>

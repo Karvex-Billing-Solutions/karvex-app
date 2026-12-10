@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, Bell, Menu, UserCircle, LogOut, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
-import { useStore } from '@/store/StoreContext';
+import { useBusiness } from '@/store/session';
+import { useNotifications, useSearch } from '@/lib/queries';
+import { useDebounced } from '@/lib/hooks';
 import { formatINR } from '@/lib/format';
 import type { ViewKey } from './Sidebar';
 
@@ -12,20 +14,24 @@ interface TopbarProps {
   onLogout: () => void;
 }
 
-interface SearchResult {
-  label: string;
-  sub: string;
-  view: ViewKey;
-}
+const searchView = (type: string, kind: string): ViewKey => {
+  if (type === 'item') return 'inventory';
+  if (type === 'party') return kind === 'Supplier' ? 'suppliers' : 'customers';
+  if (type === 'bill') return kind === 'Purchase' ? 'purchases' : 'sales';
+  return 'expenses';
+};
 
 export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }: TopbarProps) {
-  const { user, items, parties, vouchers, expenses, bills, lowStock, preferences } = useStore();
+  const { displayName, initials, email, preferences } = useBusiness();
   const [query, setQuery] = useState('');
+  const debounced = useDebounced(query.trim(), 250);
   const [showResults, setShowResults] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const search = useSearch(debounced);
+  const notes = useNotifications();
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -37,25 +43,16 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  const results: SearchResult[] = query.trim().length > 0
-    ? [
-        ...items.filter((i) => `${i.name} ${i.sku}`.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((i) => ({ label: i.name, sub: `Item · ${i.sku}`, view: 'inventory' as ViewKey })),
-        ...parties.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((p) => ({ label: p.name, sub: `${p.type} · ${p.city}`, view: p.type === 'Customer' ? ('customers' as ViewKey) : ('suppliers' as ViewKey) })),
-        ...vouchers.filter((v) => v.number.toLowerCase().includes(query.toLowerCase())).slice(0, 3).map((v) => ({ label: v.number, sub: `${v.kind} · ${v.partyName}`, view: v.kind === 'Sale' ? ('sales' as ViewKey) : ('purchases' as ViewKey) })),
-        ...expenses.filter((e) => e.description.toLowerCase().includes(query.toLowerCase())).slice(0, 2).map((e) => ({ label: e.description, sub: `Expense · ${e.category}`, view: 'expenses' as ViewKey })),
-      ]
-    : [];
+  const results = debounced ? (search.data ?? []) : [];
 
   const notifications = [
-    ...vouchers
-      .filter((v) => bills[v.id]?.status === 'Overdue')
-      .map((v) => ({
-        id: `due-${v.id}`,
-        text: `${v.kind === 'Sale' ? 'Overdue' : 'Payment overdue'}: ${v.number} · ${v.partyName} · ${formatINR(bills[v.id].balance)}`,
-        view: (v.kind === 'Sale' ? 'sales' : 'purchases') as ViewKey,
-      })),
+    ...(notes.data?.overdue ?? []).map((v) => ({
+      id: `due-${v.id}`,
+      text: `${v.kind === 'Sale' ? 'Overdue' : 'Payment overdue'}: ${v.number} · ${v.partyName} · ${formatINR(v.balance)}`,
+      view: (v.kind === 'Sale' ? 'sales' : 'purchases') as ViewKey,
+    })),
     ...(preferences.lowStockAlerts
-      ? lowStock.map((i) => ({ id: `stock-${i.id}`, text: `Low stock: ${i.name} (${i.stock} ${i.unit})`, view: 'inventory' as ViewKey }))
+      ? (notes.data?.low ?? []).map((i) => ({ id: `stock-${i.id}`, text: `Low stock: ${i.name} (${i.stock} ${i.unit})`, view: 'inventory' as ViewKey }))
       : []),
   ];
 
@@ -76,6 +73,7 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
           <input
             type="text"
             value={query}
+            maxLength={100}
             onChange={(e) => { setQuery(e.target.value); setShowResults(true); }}
             onFocus={() => setShowResults(true)}
             placeholder="Search items, parties, invoices..."
@@ -86,7 +84,7 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
               {results.map((r, i) => (
                 <button
                   key={i}
-                  onMouseDown={() => { onNavigate(r.view); setQuery(''); setShowResults(false); }}
+                  onMouseDown={() => { onNavigate(searchView(r.type, r.kind)); setQuery(''); setShowResults(false); }}
                   className="w-full text-left px-3 py-2 hover:bg-slate-50"
                 >
                   <p className="text-sm font-medium text-slate-800">{r.label}</p>
@@ -95,8 +93,10 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
               ))}
             </div>
           )}
-          {showResults && query.trim() && results.length === 0 && (
-            <div className="absolute top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg py-3 px-3 text-sm text-slate-500">No matches found</div>
+          {showResults && debounced && !search.isFetching && results.length === 0 && (
+            <div className="absolute top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg py-3 px-3 text-sm text-slate-500">
+              {search.isError ? 'Search is unavailable right now' : 'No matches found'}
+            </div>
           )}
         </div>
 
@@ -108,7 +108,8 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
           {bellOpen && (
             <div className="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 max-h-96 overflow-y-auto">
               <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-100">Notifications</p>
-              {notifications.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">You're all caught up.</p>}
+              {notes.isError && <p className="px-3 py-4 text-sm text-slate-500">Could not load notifications.</p>}
+              {!notes.isError && notifications.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">{notes.isPending ? 'Loading…' : "You're all caught up."}</p>}
               {notifications.map((n) => (
                 <button key={n.id} onClick={() => { onNavigate(n.view); setBellOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 flex items-start gap-2">
                   <span className="mt-1.5 h-2 w-2 rounded-full bg-red-600" />
@@ -122,15 +123,15 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
         <div className="relative" ref={profileRef}>
           <button onClick={() => setProfileOpen((v) => !v)} aria-label="Account menu" aria-expanded={profileOpen} className="flex items-center gap-1.5 rounded-full">
             <span className="h-8 w-8 rounded-full bg-brand-700 text-white flex items-center justify-center text-xs font-semibold">
-              {user.avatarInitials}
+              {initials}
             </span>
             <ChevronDown className="hidden sm:block h-4 w-4 text-slate-500" />
           </button>
           {profileOpen && (
             <div className="absolute right-0 top-full mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
               <div className="px-3 py-3 border-b border-slate-100">
-                <p className="text-sm font-semibold text-slate-900 truncate">{user.name}</p>
-                <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                <p className="text-sm font-semibold text-slate-900 truncate">{displayName}</p>
+                <p className="text-xs text-slate-500 truncate">{email}</p>
               </div>
               <button onClick={() => { onNavigate('account'); setProfileOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 flex items-center gap-2 text-sm text-slate-700">
                 <UserCircle className="h-4 w-4 text-slate-500" /> My Account

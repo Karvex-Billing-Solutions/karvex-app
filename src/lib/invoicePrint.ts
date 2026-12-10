@@ -1,16 +1,44 @@
 // Printable GST tax invoice / purchase bill for a single voucher (A4, "Save as PDF").
-import type { BillState, Company, Party, Voucher } from '@/store/StoreContext';
+// Amounts come from what the database stored for the bill, never recalculated here.
+import type { BillDetail, Company, Party } from './types';
 import { printDocument } from './exporter';
-import { formatAmount, fmtDay } from './format';
+import { formatAmount, fmtDay, round2 } from './format';
 import { amountInWords, stateName } from './gst';
-import { lineAmounts, rateWise } from './voucher';
+import { lineAmounts } from './voucher';
+
+type Voucher = BillDetail;
+type PrintParty = Pick<Party, 'address' | 'city' | 'state' | 'phone' | 'gstin'>;
+
+/** Stored line amounts (older bills without them fall back to the same formula the database uses). */
+function amountsOf(l: Voucher['lines'][number]) {
+  if (l.taxable != null && l.tax != null && l.amount != null) return { taxable: l.taxable, tax: l.tax, amount: l.amount };
+  return lineAmounts(l);
+}
+
+/** Tax by rate from the stored lines. Same-state: CGST is half of each line's tax, rounded to the paisa. */
+function storedRateWise(v: Voucher) {
+  const by = new Map<number, { rate: number; taxable: number; cgst: number; sgst: number; igst: number; tax: number }>();
+  for (const l of v.lines) {
+    const a = amountsOf(l);
+    const r = by.get(l.gstRate) ?? { rate: l.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0 };
+    const c = v.interState ? 0 : round2(a.tax / 2);
+    r.taxable = round2(r.taxable + a.taxable);
+    r.tax = round2(r.tax + a.tax);
+    if (v.interState) r.igst = round2(r.igst + a.tax);
+    else { r.cgst = round2(r.cgst + c); r.sgst = round2(r.sgst + a.tax - c); }
+    by.set(l.gstRate, r);
+  }
+  return [...by.values()].sort((a, b) => a.rate - b.rate);
+}
 
 const esc = (s: string | number) =>
   String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const stateLabel = (code: string) => (code ? `${stateName(code)} (${code})` : '');
 
-export function invoiceHtml(v: Voucher, company: Company, party: Party | undefined, bill: BillState | undefined): string {
+export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | undefined): string {
+  const bill = v.status === 'Cancelled' ? undefined : { paid: v.paid, balance: v.balance };
+  const cancelled = v.recordStatus === 'Cancelled';
   const isSale = v.kind === 'Sale';
   const title = isSale ? (company.gstin ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
   const numberLabel = isSale ? 'Invoice No.' : 'Supplier Bill No.';
@@ -43,7 +71,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
   ];
 
   const rows = v.lines.map((l, i) => {
-    const a = lineAmounts(l);
+    const a = amountsOf(l);
     return `<tr>
       <td>${i + 1}</td><td>${esc(l.name)}</td><td>${esc(l.hsn)}</td>
       <td class="r">${esc(l.qty)} ${esc(l.unit)}</td><td class="r">${formatAmount(l.price)}</td>
@@ -52,7 +80,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
     </tr>`;
   }).join('');
 
-  const taxRows = rateWise([v]).filter((r) => r.tax > 0);
+  const taxRows = storedRateWise(v).filter((r) => r.tax > 0);
   const taxTable = taxRows.length
     ? `<table class="tax"><thead><tr><th>GST Rate</th><th class="r">Taxable</th>${v.interState
       ? '<th class="r">IGST</th>' : '<th class="r">CGST</th><th class="r">SGST</th>'}<th class="r">Total Tax</th></tr></thead><tbody>${taxRows
@@ -62,13 +90,12 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
       .join('')}</tbody></table>`
     : '';
 
-  const cgst = v.interState ? 0 : Math.round((v.gst / 2) * 100) / 100;
   const totals: [string, string][] = [
     ['Taxable Amount', formatAmount(v.taxable)],
     ...(v.discount ? [['Discount Given', formatAmount(v.discount)] as [string, string]] : []),
     ...(v.interState
       ? [['IGST', formatAmount(v.gst)] as [string, string]]
-      : [['CGST', formatAmount(cgst)] as [string, string], ['SGST', formatAmount(v.gst - cgst)] as [string, string]]),
+      : [['CGST', formatAmount(v.cgst)] as [string, string], ['SGST', formatAmount(v.sgst)] as [string, string]]),
     ...(v.roundOff ? [['Round Off', (v.roundOff > 0 ? '+' : '') + formatAmount(v.roundOff)] as [string, string]] : []),
   ];
 
@@ -113,7 +140,9 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
   .box { margin-top: 8px; }
   .sign { text-align: right; margin-top: 36px; font-weight: 600; }
   .muted { color: #475569; }
+  .void { text-align: center; font-weight: 700; color: #b91c1c; border: 2px solid #b91c1c; padding: 6px; margin-bottom: 6px; letter-spacing: .12em; }
 </style></head><body>
+${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cancelReason)}` : ''}</div>` : ''}
 <div class="title">${title}</div>
 <div class="grid">
   <div><div class="co">${esc(company.name || 'Your Company')}</div>${companyLines.map((l) => `<div>${l}</div>`).join('')}</div>
@@ -126,7 +155,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
 <table class="items">
   <thead><tr><th>#</th><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc</th><th class="r">Taxable</th><th class="r">GST</th><th class="r">Tax</th><th class="r">Amount</th></tr></thead>
   <tbody>${rows}</tbody>
-  <tfoot><tr><td colspan="6">Total</td><td class="r">${formatAmount(v.taxable)}</td><td></td><td class="r">${formatAmount(v.gst)}</td><td class="r">${formatAmount(v.taxable + v.gst)}</td></tr></tfoot>
+  <tfoot><tr><td colspan="6">Total</td><td class="r">${formatAmount(v.taxable)}</td><td></td><td class="r">${formatAmount(v.gst)}</td><td class="r">${formatAmount(round2(v.taxable + v.gst))}</td></tr></tfoot>
 </table>
 <div class="bottom">
   <div>
@@ -150,6 +179,6 @@ export function invoiceHtml(v: Voucher, company: Company, party: Party | undefin
 </body></html>`;
 }
 
-export function printVoucher(v: Voucher, company: Company, party: Party | undefined, bill: BillState | undefined): void {
-  printDocument(invoiceHtml(v, company, party, bill), `${v.kind === 'Sale' ? 'invoice' : 'purchase'}-${v.number}`);
+export function printVoucher(v: Voucher, company: Company, party: PrintParty | undefined): void {
+  printDocument(invoiceHtml(v, company, party), `${v.kind === 'Sale' ? 'invoice' : 'purchase'}-${v.number}`);
 }

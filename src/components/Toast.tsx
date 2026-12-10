@@ -1,18 +1,13 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
-type ToastTone = 'success' | 'error' | 'info';
+import { ToastContext, type ToastTone } from './toast-context';
+
 interface Toast {
   id: number;
   tone: ToastTone;
   message: string;
 }
-
-interface ToastValue {
-  notify: (message: string, tone?: ToastTone) => void;
-}
-
-const ToastContext = createContext<ToastValue | null>(null);
 
 const toneConfig = {
   success: { icon: CheckCircle2, bar: 'border-l-emerald-600', text: 'text-emerald-700' },
@@ -28,7 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((message: string, tone: ToastTone = 'success') => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, tone, message }]);
-    setTimeout(() => remove(id), 3200);
+    setTimeout(() => remove(id), tone === 'error' ? 6000 : 3200);
   }, []);
 
   return (
@@ -51,10 +46,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </div>
     </ToastContext.Provider>
   );
-}
-
-export function useToast(): ToastValue {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used within ToastProvider');
-  return ctx;
 }

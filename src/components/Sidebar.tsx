@@ -17,7 +17,7 @@ import {
   UserCircle,
   LogOut,
 } from 'lucide-react';
-import { useStore } from '@/store/StoreContext';
+import { useBusiness } from '@/store/session';
 
 export type ViewKey =
   | 'dashboard'
@@ -84,13 +84,14 @@ const rowActive = 'bg-white text-brand-800 shadow-[inset_3px_0_0_0_#1f4e8c]';
 const rowIdle = 'text-white hover:bg-white/15';
 
 export default function Sidebar({ active, onChange, open, onClose, onLogout }: SidebarProps) {
-  const { user } = useStore();
+  const { displayName, initials, role } = useBusiness();
+  const roleLabel = role[0].toUpperCase() + role.slice(1);
   // Which dropdown groups the user has toggled; the group holding the active page is always open.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
   const go = (key: ViewKey) => { onChange(key); onClose(); };
 
-  const NavSection = ({ items }: { items: NavItem[] }) => (
+  const navSection = (items: NavItem[]) => (
     <div className="space-y-0.5">
       {items.map((item) => {
         const Icon = item.icon;
@@ -178,28 +179,28 @@ export default function Sidebar({ active, onChange, open, onClose, onLogout }: S
 
         <nav className="flex-1 px-2 py-3 overflow-y-auto">
           <p className={sectionLabel}>Main</p>
-          <NavSection items={mainNav} />
+          {navSection(mainNav)}
           <p className={`${sectionLabel} mt-5`}>Manage</p>
           <div className={sectionRule} />
-          <NavSection items={secondaryNav} />
+          {navSection(secondaryNav)}
         </nav>
 
         <div className="px-2 py-2 border-t border-white/15">
           <button
             onClick={() => go('account')}
-            title={user.name}
-            aria-label={user.name}
+            title={displayName}
+            aria-label={displayName}
             aria-current={active === 'account' ? 'page' : undefined}
             className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm transition-colors md:justify-center lg:justify-start ${
               active === 'account' ? rowActive : 'text-white hover:bg-white/15'
             }`}
           >
             <span className="h-8 w-8 shrink-0 rounded-full bg-brand-700 flex items-center justify-center text-white text-xs font-semibold">
-              {user.avatarInitials}
+              {initials}
             </span>
             <span className="flex-1 text-left min-w-0 md:hidden lg:block">
-              <span className="block truncate font-medium text-white">{user.name}</span>
-              <span className="block text-xs text-slate-200 truncate">{user.role}</span>
+              <span className="block truncate font-medium text-white">{displayName}</span>
+              <span className="block text-xs text-slate-200 truncate">{roleLabel}</span>
             </span>
             <UserCircle className="h-4 w-4 text-slate-200 md:hidden lg:block" />
           </button>

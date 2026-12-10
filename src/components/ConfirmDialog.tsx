@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import Modal from './Modal';
+import { inputClass } from './Field';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -8,6 +9,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'danger' | 'neutral';
+  input?: { label: string; placeholder?: string; value: string; onChange: (v: string) => void };
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -19,6 +22,8 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'danger',
+  input,
+  confirmDisabled,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -33,6 +38,7 @@ export default function ConfirmDialog({
           <button onClick={onCancel} className="btn btn-secondary">{cancelLabel}</button>
           <button
             onClick={onConfirm}
+            disabled={confirmDisabled}
             className={`btn ${tone === 'danger' ? 'btn-danger' : 'btn-primary'}`}
           >
             {confirmLabel}
@@ -46,6 +52,20 @@ export default function ConfirmDialog({
         </span>
         <p className="text-sm text-slate-700 pt-1">{message}</p>
       </div>
+      {input && (
+        <label className="block mt-4">
+          <span className="block text-xs font-medium text-slate-600 mb-1">{input.label}</span>
+          <input
+            className={inputClass}
+            value={input.value}
+            maxLength={200}
+            placeholder={input.placeholder}
+            autoFocus
+            onChange={(e) => input.onChange(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !confirmDisabled) onConfirm(); }}
+          />
+        </label>
+      )}
     </Modal>
   );
 }

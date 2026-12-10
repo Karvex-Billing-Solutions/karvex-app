@@ -1,0 +1,62 @@
+# Checks every push and pull request. Deploys nothing.
+name: CI
+
+on:
+  push:
+    branches: [main, 'hardening/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      # Build with the end-to-end settings (no real project needed) and scan the output for secrets.
+      - run: npx vite build --mode e2e --outDir dist-e2e && node scripts/check-dist.mjs dist-e2e
+      - run: npx vite build --mode e2e-noconfig --outDir dist-e2e-noconfig
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-results, path: test-results, retention-days: 7 }
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_PGHOST: 127.0.0.1
+      TEST_PGPORT: 54329
+      TEST_PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: pgTAP (access rules, bills, reports)
+        run: npm run test:db
+      - name: Integration (concurrency, duplicates, rollback, ledger, P&L)
+        run: npm run test:integration

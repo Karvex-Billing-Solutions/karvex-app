@@ -1,28 +1,37 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom';
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import Sidebar, { type ViewKey } from '@/components/Sidebar';
 import Topbar from '@/components/Topbar';
-import { StoreProvider } from '@/store/StoreContext';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { ToastProvider } from '@/components/Toast';
-import { ConfirmProvider, useConfirm } from '@/components/ConfirmProvider';
-import { useToast } from '@/components/Toast';
-import Dashboard from '@/views/Dashboard';
-import Ledger from '@/views/Ledger';
-import PartyList from '@/views/PartyList';
-import Inventory from '@/views/Inventory';
-import VoucherForm from '@/views/VoucherForm';
-import Payments from '@/views/Payments';
-import Expenses from '@/views/Expenses';
-import ProfitLoss from '@/views/ProfitLoss';
-import Reports from '@/views/Reports';
-import Settings from '@/views/Settings';
-import UserAccount from '@/views/UserAccount';
-import Login from '@/views/Login';
-import { AuthScreen, CreateBusinessScreen, ResetPasswordScreen } from '@/views/Auth';
+import { ConfirmProvider } from '@/components/ConfirmProvider';
+import { useConfirm } from '@/components/confirm-context';
+import { useToast } from '@/components/toast-context';
+import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
+import BusinessProvider from '@/store/BusinessProvider';
 import { SUPPORT_EMAIL } from '@/lib/config';
-import { supabase, supabaseConfigured } from '@/lib/supabase';
-import { listMemberships, type Membership } from '@/lib/remote';
+import { supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
+import { envError } from '@/lib/env';
+import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
+import { makeQueryClient } from '@/lib/queries';
+import { clearAllDrafts } from '@/lib/drafts';
+import { useOnline } from '@/lib/hooks';
+import { resetMonitoring } from '@/lib/monitoring';
+
+// Each screen is loaded when first opened, so signing in downloads only what is needed.
+const Dashboard = lazy(() => import('@/views/Dashboard'));
+const Ledger = lazy(() => import('@/views/Ledger'));
+const PartyList = lazy(() => import('@/views/PartyList'));
+const Inventory = lazy(() => import('@/views/Inventory'));
+const VoucherForm = lazy(() => import('@/views/VoucherForm'));
+const Payments = lazy(() => import('@/views/Payments'));
+const Expenses = lazy(() => import('@/views/Expenses'));
+const ProfitLoss = lazy(() => import('@/views/ProfitLoss'));
+const Reports = lazy(() => import('@/views/Reports'));
+const Settings = lazy(() => import('@/views/Settings'));
+const UserAccount = lazy(() => import('@/views/UserAccount'));
 
 const viewMeta: Record<ViewKey, { title: string; subtitle: string }> = {
   dashboard: { title: 'Dashboard', subtitle: 'What you are owed, what you owe, and this month at a glance' },
@@ -91,6 +100,8 @@ function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar title={meta.title} subtitle={meta.subtitle} onMenu={() => setSidebarOpen(true)} onNavigate={setView} onLogout={logout} />
         <main className="flex-1 p-4 sm:p-6 w-full max-w-[1440px] mx-auto">
+          <ErrorBoundary resetKey={view}>
+          <Suspense fallback={<div className="card"><p className="px-4 py-8 text-center text-sm text-slate-500">Loading…</p></div>}>
           {view === 'dashboard' && <Dashboard onNavigate={setView} />}
           {view === 'sales' && <VoucherForm kind="Sale" />}
           {view === 'paymentIn' && <Payments kind="In" />}
@@ -105,6 +116,8 @@ function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
           {view === 'customers' && <PartyList kind="Customer" />}
           {view === 'suppliers' && <PartyList kind="Supplier" />}
           {view === 'account' && <UserAccount onLogout={logout} />}
+          </Suspense>
+          </ErrorBoundary>
         </main>
         <footer className="no-print px-4 sm:px-6 py-3 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
           <span>© {new Date().getFullYear()} KARVEX</span>
@@ -123,99 +136,170 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
-/** Without Supabase settings: demo sign-in, records kept in this browser. */
-function LocalRoot() {
-  const [authed, setAuthed] = useState(() => localStorage.getItem('bkh_authed') !== 'false');
-  const setAuth = (v: boolean) => { localStorage.setItem('bkh_authed', String(v)); setAuthed(v); };
+/** Missing or unsafe build settings: refuse to run rather than fall back to anything. */
+function ConfigError() {
   return (
-    <StoreProvider>
-      {authed ? <Shell onSignOut={() => setAuth(false)} /> : <Login onLogin={() => setAuth(true)} />}
-    </StoreProvider>
+    <Centered>
+      <p className="text-sm font-semibold text-slate-900">KARVEX is not configured</p>
+      <p className="text-sm text-slate-600">This copy of the app was built without valid server settings, so it cannot sign you in or store records.</p>
+      {import.meta.env.DEV && <p className="text-xs text-slate-500 break-words">{envError}</p>}
+      <p className="text-xs text-slate-500">Need help? <a className="text-brand-700 hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
+    </Centered>
   );
 }
 
-const BUSINESS_KEY = 'karvex_business';
+function OfflineBanner() {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <div role="status" className="no-print fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-2 shadow">
+      You are offline. Nothing can be saved until the connection returns.
+    </div>
+  );
+}
 
-/** With Supabase: real accounts, and each business's records stored online. */
+const businessKey = (userId: string) => `karvex_business:${userId}`;
+
+/** Real accounts; each business's records are stored online and read through the database's access rules. */
 function CloudRoot() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [recovery, setRecovery] = useState(() => window.location.pathname === '/reset-password');
-  const [memberships, setMemberships] = useState<Membership[] | null>(null);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  const [recovery, setRecovery] = useState(false);
+  // MFA state for one access token; while it is being checked for a new token, nothing is shown.
+  const [mfa, setMfa] = useState<{ token: string; needed: boolean } | null>(null);
+  const [notice, setNotice] = useState('');
+  const signingOut = useRef(false);
+  const lastUser = useRef<string | null>(null);
 
   useEffect(() => {
-    supabase!.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase!.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+    const auth = supabase!.auth;
+    auth.getSession().then(({ data }) => {
+      // Only a real reset link (PKCE code exchanged in this browser) opens the set-password screen.
+      const isRecovery = takeRecovery() && !!data.session;
+      if (window.location.pathname === '/reset-password' && !isRecovery) {
+        const q = new URLSearchParams(window.location.search + '&' + window.location.hash.slice(1));
+        if (q.get('error_description') || !data.session) setNotice('That reset link is invalid or has expired. Request a new one.');
+        navigate('/', { replace: true });
+      }
+      setRecovery(isRecovery);
+      setSession(data.session);
     });
-    return () => data.subscription.unsubscribe();
-  }, []);
+    const { data } = auth.onAuthStateChange((event, s) => {
+      // Another account in this browser must never see the previous account's cached records.
+      const uid = s?.user.id ?? null;
+      if (uid !== lastUser.current) {
+        qc.clear();
+        lastUser.current = uid;
+      }
+      if (event === 'SIGNED_OUT') {
+        clearAllDrafts();
+        resetMonitoring();
+        if (!signingOut.current) setNotice('Your session has ended. Please sign in again.');
+        signingOut.current = false;
+        setRecovery(false);
+      }
+      if (event === 'SIGNED_IN') setNotice('');
+      if (event === 'PASSWORD_RECOVERY') { takeRecovery(); setRecovery(true); }
+      setSession(s);
+    });
+    // A request was refused because the session ended: try to renew it once, otherwise sign out here.
+    const onExpired = () => {
+      auth.refreshSession().then(({ error }) => { if (error) auth.signOut({ scope: 'local' }); });
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => { data.subscription.unsubscribe(); window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired); };
+  }, [qc, navigate]);
+
+  // The assurance level changes when a code is verified or a factor is added or removed (new token).
+  const token = session?.access_token;
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    supabase!.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
+      // If the level cannot be read, ask for the code rather than let the session through.
+      if (live) setMfa({ token, needed: !!error || (!!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') });
+    });
+    return () => { live = false; };
+  }, [token]);
+  const mfaKnown = !!token && mfa?.token === token;
+  const needsMfa = mfaKnown && mfa.needed;
 
   const userId = session?.user.id;
-  useEffect(() => {
-    setMemberships(null);
-    setError('');
-    if (!userId) return;
-    listMemberships(userId)
-      .then(setMemberships)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load your account'));
-  }, [userId, attempt]);
+  const memberships = useQuery({
+    queryKey: ['u', userId, 'memberships'],
+    queryFn: () => listMemberships(userId!),
+    enabled: !!userId && mfaKnown && !needsMfa && !recovery,
+  });
 
-  const signOut = async () => { await supabase!.auth.signOut(); };
+  const signOut = async () => {
+    signingOut.current = true;
+    clearAllDrafts();
+    await supabase!.auth.signOut({ scope: 'local' });
+    qc.clear();
+  };
 
   if (session === undefined) return <Centered><p className="text-sm text-slate-600">Loading…</p></Centered>;
   if (recovery && session) {
     return <ResetPasswordScreen onDone={() => { setRecovery(false); navigate('/', { replace: true }); }} />;
   }
-  if (!session) return <AuthScreen />;
-  if (error) {
+  if (!session) return <AuthScreen key={notice} notice={notice} />;
+  if (!mfaKnown) return <Centered><p className="text-sm text-slate-600">Checking your sign-in…</p></Centered>;
+  if (needsMfa) return <MfaChallengeScreen onSignOut={signOut} />;
+  if (memberships.isError) {
     return (
       <Centered>
         <p className="text-sm font-semibold text-slate-900">Could not load your account</p>
-        <p className="text-sm text-slate-600">{error}</p>
+        <p className="text-sm text-slate-600">{memberships.error.message}</p>
         <div className="flex justify-center gap-2">
-          <button className="btn btn-primary" onClick={() => setAttempt((a) => a + 1)}>Try again</button>
+          <button className="btn btn-primary" onClick={() => memberships.refetch()}>Try again</button>
           <button className="btn btn-secondary" onClick={signOut}>Sign out</button>
         </div>
       </Centered>
     );
   }
-  if (!memberships) return <Centered><p className="text-sm text-slate-600">Loading your business…</p></Centered>;
-  if (memberships.length === 0) {
+  if (!memberships.data) return <Centered><p className="text-sm text-slate-600">Loading your business…</p></Centered>;
+  const user = session.user;
+  if (memberships.data.length === 0) {
     return (
       <CreateBusinessScreen
-        onCreated={(id) => { localStorage.setItem(BUSINESS_KEY, id); setAttempt((a) => a + 1); }}
+        onCreated={(id) => { localStorage.setItem(businessKey(user.id), id); memberships.refetch(); }}
         onSignOut={signOut}
       />
     );
   }
 
-  const saved = localStorage.getItem(BUSINESS_KEY);
-  const current = memberships.find((m) => m.businessId === saved) ?? memberships[0];
-  const meta = session.user.user_metadata as { name?: string } | undefined;
-  const email = session.user.email ?? '';
+  const saved = localStorage.getItem(businessKey(user.id));
+  const current = memberships.data.find((m) => m.businessId === saved) ?? memberships.data[0];
+  const meta = user.user_metadata as { name?: string } | undefined;
+  const email = user.email ?? '';
   return (
-    <StoreProvider
-      key={current.businessId}
+    <BusinessProvider
+      key={`${user.id}:${current.businessId}`}
+      userId={user.id}
+      email={email}
+      accountName={typeof meta?.name === 'string' ? meta.name : ''}
       businessId={current.businessId}
-      account={{ email, name: meta?.name || email.split('@')[0], role: current.role[0].toUpperCase() + current.role.slice(1) }}
+      role={current.role}
     >
       <Shell onSignOut={signOut} />
-    </StoreProvider>
+    </BusinessProvider>
   );
 }
 
 export default function App() {
+  const [queryClient] = useState(makeQueryClient);
+  if (!supabaseConfigured) return <ConfigError />;
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <ConfirmProvider>
-          {supabaseConfigured ? <CloudRoot /> : <LocalRoot />}
-        </ConfirmProvider>
-      </ToastProvider>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <CloudRoot />
+            <OfflineBanner />
+          </ConfirmProvider>
+        </ToastProvider>
+      </QueryClientProvider>
     </BrowserRouter>
   );
 }
