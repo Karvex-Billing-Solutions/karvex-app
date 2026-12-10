@@ -467,9 +467,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                         {l.hsn && `HSN ${l.hsn} · `}{isSale ? `${avail} ${l.unit} in stock` : l.unit}
                       </p>
                     </td>
-                    <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} step="any" className={inputClass} value={l.qty} onChange={(e) => updateLine(idx, { qty: +e.target.value })} /></td>
-                    <td className="px-3 py-2 w-28 min-w-[6rem]"><input type="number" min={0} step="0.01" className={inputClass} value={l.price} onChange={(e) => updateLine(idx, { price: +e.target.value })} /></td>
-                    <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} max={100} className={inputClass} value={l.discount} onChange={(e) => updateLine(idx, { discount: +e.target.value })} /></td>
+                    <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} step="any" className={inputClass} value={l.qty || ''} placeholder="0" onChange={(e) => updateLine(idx, { qty: +e.target.value })} /></td>
+                    <td className="px-3 py-2 w-28 min-w-[6rem]"><input type="number" min={0} step="0.01" className={inputClass} value={l.price || ''} placeholder="0" onChange={(e) => updateLine(idx, { price: +e.target.value })} /></td>
+                    <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} max={100} className={inputClass} value={l.discount || ''} placeholder="0" onChange={(e) => updateLine(idx, { discount: +e.target.value })} /></td>
                     <td className="px-3 py-2 w-28 min-w-[6rem]">
                       <select className={inputClass} value={l.gstRate} onChange={(e) => updateLine(idx, { gstRate: +e.target.value })}>
                         {[...new Set([...GST_RATES, l.gstRate])].sort((x, y) => x - y).map((r) => <option key={r} value={r}>{r}%</option>)}

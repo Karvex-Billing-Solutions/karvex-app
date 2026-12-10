@@ -10,6 +10,13 @@ import { initMonitoring } from './lib/monitoring';
 
 void initMonitoring();
 
+// Scrolling the mouse wheel over a focused number field would silently change the amount in it.
+// Take focus off the field instead, so the page scrolls and the value stays as typed.
+document.addEventListener('wheel', (e) => {
+  const el = document.activeElement;
+  if (el instanceof HTMLInputElement && el.type === 'number' && e.target === el) el.blur();
+}, { passive: true });
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

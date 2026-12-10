@@ -249,12 +249,12 @@ export default function Inventory() {
               {[...new Set([...GST_RATES, form.gstRate])].sort((a, b) => a - b).map((r) => <option key={r} value={r}>{r}%</option>)}
             </select>
           </Field>
-          <Field label="Purchase Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: +e.target.value })} /></Field>
-          <Field label="Sale Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.salePrice} onChange={(e) => setForm({ ...form, salePrice: +e.target.value })} /></Field>
+          <Field label="Purchase Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.purchasePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, purchasePrice: +e.target.value })} /></Field>
+          <Field label="Sale Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.salePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, salePrice: +e.target.value })} /></Field>
           <Field label={editing ? 'Current Stock (use Adjust stock to change)' : 'Opening Stock'}>
-            <input type="number" min={0} step="any" className={inputClass} value={form.stock} readOnly={!!editing} onChange={(e) => setForm({ ...form, stock: +e.target.value })} />
+            <input type="number" min={0} step="any" className={inputClass} value={editing ? form.stock : form.stock || ''} placeholder="0" readOnly={!!editing} onChange={(e) => setForm({ ...form, stock: +e.target.value })} />
           </Field>
-          <Field label="Reorder Level"><input type="number" min={0} step="any" className={inputClass} value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: +e.target.value })} /></Field>
+          <Field label="Reorder Level"><input type="number" min={0} step="any" className={inputClass} value={form.reorderLevel || ''} placeholder="0" onChange={(e) => setForm({ ...form, reorderLevel: +e.target.value })} /></Field>
         </div>
       </Modal>
 

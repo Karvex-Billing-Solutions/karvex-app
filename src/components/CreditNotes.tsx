@@ -95,7 +95,7 @@ export function CreditNoteModal({ bill, onClose }: { bill: BillRow | null; onClo
                     {l.creditedTaxable ? formatINR(l.creditedTaxable) : '—'}{l.returnedQty ? <span className="block text-xs">{l.returnedQty} {l.unit} returned</span> : null}
                   </td>
                   <td className="text-right"><input aria-label={`Quantity of ${l.name}`} type="number" min={0} max={l.qty} step="any" className={`${inputClass} !w-24 text-right`} value={r.qty || ''} onChange={(e) => setRow(l.lineNo, { qty: +e.target.value }, l.price)} /></td>
-                  <td className="text-right"><input aria-label={`Rate of ${l.name}`} type="number" min={0} max={l.price} step="0.01" className={`${inputClass} !w-28 text-right`} value={r.price} onChange={(e) => setRow(l.lineNo, { price: +e.target.value }, l.price)} /></td>
+                  <td className="text-right"><input aria-label={`Rate of ${l.name}`} type="number" min={0} max={l.price} step="0.01" className={`${inputClass} !w-28 text-right`} value={r.price || ''} placeholder="0" onChange={(e) => setRow(l.lineNo, { price: +e.target.value }, l.price)} /></td>
                 </tr>
               );
             })}
