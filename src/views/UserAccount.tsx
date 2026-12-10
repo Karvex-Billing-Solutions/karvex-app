@@ -11,7 +11,7 @@ import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
 import { useBusiness } from '@/store/session';
 import { captchaEnabled } from '@/lib/env';
 import Turnstile from '@/components/Turnstile';
-import { User, Mail, Phone, MapPin, Save, LogOut, Lock, ShieldCheck } from 'lucide-react';
+import { User, Mail, Phone, MapPin, LogOut, Lock, ShieldCheck } from 'lucide-react';
 
 interface UserAccountProps {
   onLogout: () => void;
@@ -167,7 +167,7 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
           <Field label="City"><div className="relative"><MapPin className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input className={`${inputClass} pl-9`} maxLength={100} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div></Field>
         </div>
         <div className="mt-6 flex items-center gap-2">
-          <button onClick={saveProfile} disabled={busy} className="btn btn-primary disabled:opacity-60"><Save className="h-4 w-4" /> Save Changes</button>
+          <button onClick={saveProfile} disabled={busy} className="btn btn-primary disabled:opacity-60">Save Changes</button>
           <button onClick={() => setForm({ ...profile, name: profile.name || displayName })} className="btn btn-secondary">Reset</button>
         </div>
       </div>
