@@ -103,8 +103,8 @@ export function CreditNoteModal({ bill, onClose }: { bill: BillRow | null; onClo
         </table>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
-        <Field label="Date"><input type="date" className={inputClass} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="Reason" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Damaged goods returned" /></Field>
+        <Field required label="Date"><input type="date" className={inputClass} value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field required label="Reason" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Damaged goods returned" /></Field>
       </div>
       <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
         <input type="checkbox" className="mt-1" checked={restock} onChange={(e) => setRestock(e.target.checked)} />

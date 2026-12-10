@@ -87,7 +87,7 @@ export default function Settings() {
             <p className="text-xs text-slate-500">Printed on your invoices. Your state decides whether CGST + SGST or IGST applies.{isOwner ? '' : ' Only the owner can change these details.'}</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Company Name"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+            <Field required label="Company Name"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
             <Field label="GSTIN">
               <input className={inputClass} value={form.gstin} maxLength={15} placeholder="27ABCDE1234F1Z5"
                 onChange={(e) => { const g = e.target.value.toUpperCase(); set({ gstin: g, state: stateFromGstin(g) || form.state }); }} />

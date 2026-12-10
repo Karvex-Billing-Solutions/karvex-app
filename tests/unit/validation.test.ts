@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Company, ItemForm, PartyForm } from '@/lib/types';
 import {
-  amountError, businessNameError, companyError, dateError, expenseError, itemError, partyError, passwordError,
+  amountError, billError, businessNameError, companyError, dateError, expenseError, itemError, partyError, passwordError,
   paymentError, profileError, quantityError, reasonError, stockAdjustmentError,
 } from '@/lib/validation';
 import { todayISO } from '@/lib/format';
@@ -120,5 +120,19 @@ describe('account', () => {
     expect(profileError({ name: '', phone: '', city: '' })).toMatch(/Name/);
     expect(businessNameError('')).toMatch(/business name/);
     expect(businessNameError('x'.repeat(201))).toMatch(/too long/);
+  });
+});
+
+describe('bills', () => {
+  const bill = { kind: 'Sale' as const, partyName: 'Customer One', date: todayISO(), dueDate: '', lineCount: 1, vehicleNumber: '', notes: '', boxes: 0, paidNow: 0 };
+  it('accepts a normal bill and names what is missing', () => {
+    expect(billError(bill)).toBe('');
+    expect(billError({ ...bill, partyName: ' ' })).toBe('Enter the customer name');
+    expect(billError({ ...bill, kind: 'Purchase', partyName: '' })).toBe('Enter the supplier name');
+    expect(billError({ ...bill, date: '' })).toMatch(/bill date/);
+    expect(billError({ ...bill, lineCount: 0 })).toBe('Add at least one item');
+    expect(billError({ ...bill, dueDate: '2000-01-01' })).toMatch(/Due date cannot be before/);
+    expect(billError({ ...bill, notes: 'x'.repeat(501) })).toMatch(/Notes/);
+    expect(billError({ ...bill, paidNow: -5 })).toMatch(/negative/);
   });
 });

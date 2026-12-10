@@ -202,10 +202,10 @@ export default function Sidebar({ active, onChange, open, onClose, onLogout }: S
               {initials}
             </span>
             <span className="flex-1 text-left min-w-0 md:hidden lg:block">
-              <span className="block truncate font-medium text-white">{displayName}</span>
-              <span className="block text-xs text-slate-200 truncate">{roleLabel}</span>
+              <span className={`block truncate font-medium ${active === 'account' ? 'text-brand-800' : 'text-white'}`}>{displayName}</span>
+              <span className={`block text-xs truncate ${active === 'account' ? 'text-slate-500' : 'text-slate-200'}`}>{roleLabel}</span>
             </span>
-            <UserCircle className="h-4 w-4 text-slate-200 md:hidden lg:block" />
+            <UserCircle className={`h-4 w-4 md:hidden lg:block ${active === 'account' ? 'text-brand-800' : 'text-slate-200'}`} />
           </button>
           <button
             onClick={onLogout}

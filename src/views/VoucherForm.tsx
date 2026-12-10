@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PAY_MODES, type BillDetail, type BillRow, type BillStatus, type PayMode, type SaleLine } from '@/lib/types';
 import { formatINR, fmtShort, todayISO, round2 } from '@/lib/format';
 import { computeTotals, lineAmounts, lineError } from '@/lib/voucher';
+import { amountError, billError, dateError } from '@/lib/validation';
 import { GST_RATES, STATES, stateName } from '@/lib/gst';
 import { printVoucher } from '@/lib/invoicePrint';
 import { statusStyles } from '@/lib/status';
@@ -174,7 +175,8 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   };
 
   const submit = () => run(async () => {
-    const bad = lines.map((l) => lineError(l)).find(Boolean);
+    const bad = billError({ kind, partyName, date, dueDate, lineCount: lines.length, vehicleNumber: vehicleNo, notes, boxes, paidNow })
+      || lines.map((l) => lineError(l)).find(Boolean);
     if (bad) { notify(bad, 'error'); return; }
     try {
       const res = await saveBill.mutateAsync({
@@ -222,6 +224,8 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
 
   const submitPay = () => run(async () => {
     if (!payFor) return;
+    const payProblem = dateError(payDate, 'payment date') || amountError(payAmount) || (payRef.length > 50 ? 'Reference is too long (50 characters at most)' : '');
+    if (payProblem) { notify(payProblem, 'error'); return; }
     try {
       await savePay.mutateAsync({
         key: payKey.current,
@@ -408,13 +412,13 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               onChange={(e) => setNumber(e.target.value)}
             />
           </Field>
-          <Field label={partyType}>
+          <Field required label={partyType}>
             <input className={inputClass} maxLength={200} list={`party-names-${kind}`} value={partyName} placeholder={`Type or pick a ${partyType.toLowerCase()}`} onChange={(e) => onPartyChange(e.target.value)} />
             <datalist id={`party-names-${kind}`}>
               {eligibleParties.map((p) => <option key={p.id} value={p.name} />)}
             </datalist>
           </Field>
-          <Field label="Date"><input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field required label="Date"><input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Due Date (optional)"><input type="date" className={inputClass} value={dueDate} min={date} onChange={(e) => setDueDate(e.target.value)} /></Field>
           <Field label="Place of Supply">
             <select className={inputClass} value={pos} onChange={(e) => setPos(e.target.value)}>
@@ -534,8 +538,8 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Amount"><input type="number" min={0} step="0.01" className={inputClass} value={payAmount || ''} onChange={(e) => setPayAmount(+e.target.value)} /></Field>
-          <Field label="Date"><input type="date" className={inputClass} value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
+          <Field required label="Amount"><input type="number" min={0} step="0.01" className={inputClass} value={payAmount || ''} onChange={(e) => setPayAmount(+e.target.value)} /></Field>
+          <Field required label="Date"><input type="date" className={inputClass} value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
           <Field label="Mode">
             <select className={inputClass} value={payMode2} onChange={(e) => setPayMode2(e.target.value as PayMode)}>
               {PAY_MODES.map((m) => <option key={m} value={m}>{m}</option>)}

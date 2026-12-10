@@ -178,7 +178,7 @@ export default function PartyList({ kind }: { kind: 'Customer' | 'Supplier' }) {
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field required label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="GSTIN (optional)"><input className={inputClass} value={form.gstin} maxLength={15} placeholder="27ABCDE1234F1Z5" onChange={(e) => onGstin(e.target.value)} /></Field>
           <Field label="State">
             <select className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })}>

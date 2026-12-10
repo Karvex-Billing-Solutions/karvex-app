@@ -160,7 +160,7 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
         <h3 className="card-title mb-1">Profile</h3>
         <p className="text-xs text-slate-500 mb-5">Company details are in Settings. Your email and role cannot be changed here.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Full Name"><div className="relative"><User className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input className={`${inputClass} pl-9`} maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div></Field>
+          <Field required label="Full Name"><div className="relative"><User className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input className={`${inputClass} pl-9`} maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div></Field>
           <Field label="Role"><input className={inputClass} value={roleLabel(role)} readOnly /></Field>
           <Field label="Email"><div className="relative"><Mail className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input className={`${inputClass} pl-9`} value={email} readOnly /></div></Field>
           <Field label="Phone"><div className="relative"><Phone className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input className={`${inputClass} pl-9`} maxLength={20} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div></Field>
@@ -176,9 +176,9 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
         <h3 className="card-title mb-1">Password</h3>
         <p className="text-xs text-slate-500 mb-5">Enter your current password to set a new one. Other devices are signed out afterwards.</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Field label="Current password"><div className="relative"><Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="password" autoComplete="current-password" className={`${inputClass} pl-9`} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div></Field>
-          <Field label="New password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-          <Field label="Confirm new password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+          <Field required label="Current password"><div className="relative"><Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="password" autoComplete="current-password" className={`${inputClass} pl-9`} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div></Field>
+          <Field required label="New password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+          <Field required label="Confirm new password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
         </div>
         {captchaEnabled && <div className="mt-4 flex"><Turnstile onToken={setCaptchaToken} resetKey={captchaReset} /></div>}
         <div className="mt-6"><button onClick={changePassword} disabled={busy} className="btn btn-primary disabled:opacity-60">Change Password</button></div>
@@ -204,7 +204,7 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
             <img src={enroll.qr} alt="QR code for your authenticator app" className="h-40 w-40 border border-slate-200 rounded-md bg-white" />
             <div className="space-y-3">
               <p className="text-sm text-slate-700">Scan the code with your app, or enter this key: <span className="font-mono text-xs break-all">{enroll.secret}</span></p>
-              <Field label="6-digit code"><input className={`${inputClass} !w-40`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field>
+              <Field required label="6-digit code"><input className={`${inputClass} !w-40`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field>
               <div className="flex gap-2">
                 <button onClick={finishEnroll} disabled={busy} className="btn btn-primary disabled:opacity-60">Verify and turn on</button>
                 <button onClick={() => setEnroll(null)} className="btn btn-secondary">Cancel</button>

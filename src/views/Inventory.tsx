@@ -240,7 +240,7 @@ export default function Inventory() {
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field required label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="SKU / Code (optional)"><input className={inputClass} maxLength={50} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></Field>
           <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={form.hsn} placeholder="e.g. 0302" onChange={(e) => setForm({ ...form, hsn: e.target.value })} /></Field>
           <Field label="Unit"><input className={inputClass} maxLength={20} value={form.unit} placeholder="Box, Kg, Nos" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></Field>
@@ -272,7 +272,7 @@ export default function Inventory() {
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Adjustment">
+          <Field required label="Adjustment">
             <select className={inputClass} value={direction} onChange={(e) => setDirection(e.target.value as 'add' | 'remove')}>
               <option value="add">Add to stock</option>
               <option value="remove">Remove from stock</option>
@@ -281,7 +281,7 @@ export default function Inventory() {
           <Field label={`Quantity${adjusting ? ` (${adjusting.unit})` : ''}`}>
             <input type="number" min={0} step="any" className={inputClass} value={change || ''} placeholder="0" onChange={(e) => setChange(+e.target.value)} />
           </Field>
-          <Field label="Reason" className="sm:col-span-2">
+          <Field required label="Reason" className="sm:col-span-2">
             <input className={inputClass} maxLength={200} value={reason} placeholder="e.g. Physical count, damaged, sample" onChange={(e) => setReason(e.target.value)} />
           </Field>
         </div>

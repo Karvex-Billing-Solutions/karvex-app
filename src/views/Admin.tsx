@@ -275,14 +275,14 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
           <form onSubmit={submitActivation} className="rounded-md border border-slate-200 p-3 space-y-3">
             <p className="font-semibold text-slate-900">Record payment and activate / renew</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Plan">
+              <Field required label="Plan">
                 <select className={inputClass} value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as 'pro_2y' | 'pro_3y' })}>
                   <option value="pro_2y">Pro — 2 Years</option><option value="pro_3y">Pro — 3 Years</option>
                 </select>
               </Field>
-              <Field label="Amount received (₹)"><input type="number" min={1} step="0.01" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
-              <Field label="Payment reference (UTR / bank ref)"><input className={inputClass} maxLength={100} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
-              <Field label="Payment received on"><input type="date" className={inputClass} max={todayISO()} value={form.paymentDate} onChange={(e) => setForm({ ...form, paymentDate: e.target.value })} /></Field>
+              <Field required label="Amount received (₹)"><input type="number" min={1} step="0.01" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+              <Field required label="Payment reference (UTR / bank ref)"><input className={inputClass} maxLength={100} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
+              <Field required label="Payment received on"><input type="date" className={inputClass} max={todayISO()} value={form.paymentDate} onChange={(e) => setForm({ ...form, paymentDate: e.target.value })} /></Field>
               <Field label="Note (optional)" className="sm:col-span-2"><input className={inputClass} maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
             </div>
             <div className="flex justify-between items-center gap-2">

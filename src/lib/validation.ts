@@ -171,3 +171,22 @@ export function businessNameError(name: string): string {
 export function reasonError(reason: string, what = 'reason'): string {
   return (!reason.trim() ? `Enter the ${what}` : '') || tooLong(reason, 200, 'Reason');
 }
+
+/** The parts of a sale or purchase bill outside its item lines (each line is checked by lineError). */
+export function billError(b: {
+  kind: 'Sale' | 'Purchase'; partyName: string; date: string; dueDate: string; lineCount: number;
+  vehicleNumber: string; notes: string; boxes: number; paidNow: number;
+}): string {
+  const party = b.kind === 'Sale' ? 'customer' : 'supplier';
+  return (!b.partyName.trim() ? `Enter the ${party} name` : '')
+    || tooLong(b.partyName, 200, `The ${party} name`)
+    || dateError(b.date, 'bill date')
+    || (b.dueDate ? dateError(b.dueDate, 'due date') : '')
+    || (b.dueDate && b.dueDate < b.date ? 'Due date cannot be before the bill date' : '')
+    || (b.lineCount === 0 ? 'Add at least one item' : '')
+    || (b.lineCount > 200 ? 'A bill can have at most 200 items' : '')
+    || tooLong(b.vehicleNumber, 20, 'Vehicle number')
+    || tooLong(b.notes, 500, 'Notes')
+    || (Number.isFinite(b.boxes) && b.boxes >= 0 && toScaled(b.boxes, 2) !== null ? '' : 'Number of boxes is not valid')
+    || amountError(b.paidNow, 'Amount paid', { allowZero: true });
+}
