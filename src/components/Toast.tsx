@@ -15,9 +15,9 @@ interface ToastValue {
 const ToastContext = createContext<ToastValue | null>(null);
 
 const toneConfig = {
-  success: { icon: CheckCircle2, bar: 'bg-emerald-500', text: 'text-emerald-600' },
-  error: { icon: AlertTriangle, bar: 'bg-rose-500', text: 'text-rose-600' },
-  info: { icon: Info, bar: 'bg-sky-500', text: 'text-sky-600' },
+  success: { icon: CheckCircle2, bar: 'border-l-emerald-600', text: 'text-emerald-700' },
+  error: { icon: AlertTriangle, bar: 'border-l-red-700', text: 'text-red-700' },
+  info: { icon: Info, bar: 'border-l-brand-600', text: 'text-brand-700' },
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -39,10 +39,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const cfg = toneConfig[t.tone];
           const Icon = cfg.icon;
           return (
-            <div key={t.id} className="flex items-start gap-3 bg-white shadow-lg rounded-xl border border-slate-200 p-3 pr-2 animate-in">
+            <div key={t.id} role="status" className={`flex items-start gap-3 bg-white shadow-lg rounded-lg border border-slate-200 border-l-4 ${cfg.bar} p-3 pr-2`}>
               <span className={`mt-0.5 ${cfg.text}`}><Icon className="h-5 w-5" /></span>
               <p className="flex-1 text-sm text-slate-700 pt-0.5">{t.message}</p>
-              <button onClick={() => remove(t.id)} className="p-1 rounded text-slate-400 hover:bg-slate-100">
+              <button onClick={() => remove(t.id)} aria-label="Dismiss" className="icon-btn !h-6 !w-6">
                 <X className="h-4 w-4" />
               </button>
             </div>

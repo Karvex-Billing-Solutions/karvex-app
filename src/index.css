@@ -2,10 +2,172 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------ *
+ * Design tokens (CSS variables) + shared component classes.
+ * Colours: neutral cool greys, white surfaces, one brand colour (navy);
+ * green / red / amber are used only for meaning.
+ * ------------------------------------------------------------------ */
+:root {
+  --canvas: #f4f6f9;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-3: #475569;
+  --brand: #1f4e8c;
+  --brand-hover: #193f72;
+  --brand-soft: #eef3f9;
+  --focus: #2f5f99;
+  --space: 8px; /* spacing grid */
+}
+
 html {
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--canvas);
+  color: var(--ink-2);
+  /* tabular numerals everywhere numbers are shown */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* ---------- Surfaces ---------- */
+  .card {
+    @apply bg-white border border-slate-200 rounded-lg;
+  }
+  .card-header {
+    @apply px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center gap-3 justify-between;
+  }
+  .card-title {
+    @apply text-base font-semibold text-slate-900;
+  }
+  .card-sub {
+    @apply text-xs text-slate-500 mt-0.5;
+  }
+  .card-body {
+    @apply p-4;
+  }
+
+  /* Compact stat card: small label, large number, quiet caption */
+  .stat {
+    @apply bg-white border border-slate-200 rounded-lg px-4 py-3;
+  }
+  .stat-label {
+    @apply text-xs font-medium text-slate-600;
+  }
+  .stat-value {
+    @apply text-2xl font-semibold text-slate-900 mt-1 leading-tight;
+  }
+  .stat-caption {
+    @apply text-xs text-slate-500 mt-1;
+  }
+
+  /* ---------- Buttons: one primary, one secondary, one destructive ---------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors
+      disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-brand-600 text-white hover:bg-brand-700 border border-brand-600;
+  }
+  .btn-secondary {
+    @apply bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-slate-400;
+  }
+  .btn-danger {
+    @apply bg-red-700 text-white border border-red-700 hover:bg-red-800;
+  }
+  .btn-ghost {
+    @apply text-brand-700 hover:bg-brand-50;
+  }
+  .icon-btn {
+    @apply inline-flex items-center justify-center h-8 w-8 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors;
+  }
+  /* Delete stays quiet until hovered; the confirmation dialog carries the weight */
+  .icon-btn-danger {
+    @apply hover:bg-red-50 hover:text-red-700;
+  }
+
+  /* ---------- Form controls ---------- */
+  .input {
+    @apply w-full h-9 px-3 text-sm text-slate-900 bg-white border border-slate-300 rounded-md
+      placeholder:text-slate-500 hover:border-slate-400
+      focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none transition-colors;
+  }
+  .input[aria-invalid='true'] {
+    @apply border-red-600 focus:border-red-600 focus:ring-red-100;
+  }
+  .field-label {
+    @apply block text-xs font-medium text-slate-700 mb-1;
+  }
+
+  /* ---------- Status pills ---------- */
+  .pill {
+    @apply inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full border;
+  }
+  .pill-success { @apply bg-emerald-50 text-emerald-800 border-emerald-200; }
+  .pill-danger { @apply bg-red-50 text-red-800 border-red-200; }
+  .pill-warning { @apply bg-amber-50 text-amber-800 border-amber-200; }
+  .pill-info { @apply bg-sky-50 text-sky-800 border-sky-200; }
+  .pill-neutral { @apply bg-slate-100 text-slate-700 border-slate-200; }
+
+  /* ---------- Data tables ---------- */
+  .table-wrap {
+    @apply overflow-auto max-h-[70vh];
+  }
+  .data-table {
+    @apply w-full min-w-[36rem] text-sm border-separate border-spacing-0;
+  }
+  .data-table thead th {
+    @apply sticky top-0 z-[1] bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600
+      px-4 py-2.5 border-b border-slate-200 whitespace-nowrap;
+  }
+  :where(.data-table thead th) {
+    text-align: left;
+  }
+  .data-table tbody td {
+    @apply px-4 py-2.5 border-b border-slate-100 align-middle;
+  }
+  .data-table tbody tr:hover td {
+    @apply bg-slate-50;
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  /* Totals row: visually distinct */
+  .data-table tfoot td {
+    @apply px-4 py-2.5 bg-slate-100 border-t-2 border-slate-300 font-semibold text-slate-900;
+  }
+  .data-table .text-right {
+    @apply tabular-nums;
+  }
+  .empty-state {
+    @apply px-4 py-10 text-center text-slate-500;
+  }
+}
+
+/* ---------- Print: statements and reports ---------- */
+@media print {
+  body { background: #fff; }
+  aside, header, .no-print, .btn, .icon-btn { display: none !important; }
+  main { padding: 0 !important; }
+  .card, .stat { border-color: #cbd5e1; break-inside: avoid; }
+  .table-wrap { max-height: none !important; overflow: visible !important; }
+  .data-table thead th { position: static; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
 }

@@ -1,72 +1,83 @@
-import { transactions, formatINR } from '@/data/mockData';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { useStore } from '@/store/StoreContext';
+import { formatINR, fmtShort } from '@/lib/format';
+import type { ViewKey } from './Sidebar';
 
-const statusStyles: Record<string, string> = {
-  Paid: 'bg-emerald-50 text-emerald-700',
-  Pending: 'bg-amber-50 text-amber-700',
-  Overdue: 'bg-rose-50 text-rose-700',
-};
+export interface Activity {
+  id: string;
+  date: string;
+  sortKey: string;
+  party: string;
+  category: 'Sale' | 'Purchase' | 'Payment In' | 'Payment Out' | 'Expense';
+  detail: string;
+  amount: number;
+  direction: 'in' | 'out' | 'none';
+  view: ViewKey;
+}
 
-export default function TransactionsTable({ limit }: { limit?: number }) {
-  const rows = limit ? transactions.slice(0, limit) : transactions;
+/** Latest sales, purchases, payments and expenses, newest first. */
+export function useActivity(): Activity[] {
+  const { vouchers, payments, expenses, bills } = useStore();
+  const rows: Activity[] = [
+    ...vouchers.map((v) => ({
+      id: v.id, date: v.date, sortKey: `${v.date}${v.createdAt}`, party: v.partyName,
+      category: v.kind, detail: `${v.number} · ${bills[v.id]?.status ?? ''}`, amount: v.total, direction: 'none' as const,
+      view: (v.kind === 'Sale' ? 'sales' : 'purchases') as ViewKey,
+    })),
+    ...payments.map((p) => ({
+      id: p.id, date: p.date, sortKey: p.date, party: p.partyName,
+      category: (p.kind === 'In' ? 'Payment In' : 'Payment Out') as Activity['category'], detail: p.mode,
+      amount: p.amount, direction: (p.kind === 'In' ? 'in' : 'out') as Activity['direction'],
+      view: (p.kind === 'In' ? 'paymentIn' : 'paymentOut') as ViewKey,
+    })),
+    ...expenses.map((e) => ({
+      id: e.id, date: e.date, sortKey: e.date, party: e.description, category: 'Expense' as const,
+      detail: `${e.category} · ${e.mode}`, amount: e.amount, direction: 'out' as const, view: 'expenses' as ViewKey,
+    })),
+  ];
+  return rows.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+}
+
+export default function TransactionsTable({ limit = 8, onNavigate }: { limit?: number; onNavigate?: (v: ViewKey) => void }) {
+  const rows = useActivity().slice(0, limit);
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+    <div className="card overflow-hidden">
+      <div className="card-header !flex-row">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">Recent Transactions</h3>
-          <p className="text-xs text-slate-500">Latest credits and debits</p>
+          <h3 className="card-title">Recent Activity</h3>
+          <p className="text-xs text-slate-500">Latest bills, payments and expenses</p>
         </div>
-        <button className="text-sm text-emerald-600 hover:text-emerald-700 font-medium">View all</button>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="table-wrap">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-400 bg-slate-50">
-              <th className="px-5 py-3 font-medium">Party</th>
-              <th className="px-5 py-3 font-medium">Category</th>
-              <th className="px-5 py-3 font-medium">Mode</th>
-              <th className="px-5 py-3 font-medium">Date</th>
-              <th className="px-5 py-3 font-medium">Status</th>
-              <th className="px-5 py-3 font-medium text-right">Amount</th>
+            <tr>
+              <th>Party / Description</th>
+              <th>Type</th>
+              <th>Details</th>
+              <th>Date</th>
+              <th className="text-right">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={5} className="empty-state">Nothing recorded yet. Start with Inventory, then add a sale or purchase.</td></tr>
+            )}
             {rows.map((t) => (
-              <tr key={t.id} className="hover:bg-slate-50 transition">
-                <td className="px-5 py-3">
+              <tr key={`${t.category}-${t.id}`} className={onNavigate ? 'cursor-pointer' : ''} onClick={() => onNavigate?.(t.view)}>
+                <td>
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`h-7 w-7 rounded-full flex items-center justify-center ${
-                        t.type === 'credit'
-                          ? 'bg-emerald-50 text-emerald-600'
-                          : 'bg-rose-50 text-rose-600'
-                      }`}
-                    >
-                      {t.type === 'credit' ? (
-                        <ArrowDownLeft className="h-4 w-4" />
-                      ) : (
-                        <ArrowUpRight className="h-4 w-4" />
-                      )}
+                    <span className={`h-6 w-6 shrink-0 rounded-full flex items-center justify-center ${t.direction === 'in' ? 'bg-emerald-50 text-emerald-800' : t.direction === 'out' ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-600'}`}>
+                      {t.direction === 'out' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownLeft className="h-4 w-4" />}
                     </span>
                     <span className="font-medium text-slate-800">{t.party}</span>
                   </div>
                 </td>
-                <td className="px-5 py-3 text-slate-500">{t.category}</td>
-                <td className="px-5 py-3 text-slate-500">{t.mode}</td>
-                <td className="px-5 py-3 text-slate-500">
-                  {new Date(t.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-                </td>
-                <td className="px-5 py-3">
-                  <span className={`text-xs font-medium px-2 py-1 rounded-full ${statusStyles[t.status]}`}>
-                    {t.status}
-                  </span>
-                </td>
-                <td
-                  className={`px-5 py-3 text-right font-semibold ${
-                    t.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'
-                  }`}
-                >
-                  {t.type === 'credit' ? '+' : '−'} {formatINR(t.amount)}
+                <td className="text-slate-500">{t.category}</td>
+                <td className="text-slate-500">{t.detail}</td>
+                <td className="text-slate-500 whitespace-nowrap">{fmtShort(t.date)}</td>
+                <td className={`text-right font-semibold whitespace-nowrap ${t.direction === 'in' ? 'text-emerald-700' : t.direction === 'out' ? 'text-rose-700' : 'text-slate-900'}`}>
+                  {t.direction === 'in' ? '+ ' : t.direction === 'out' ? '− ' : ''}{formatINR(t.amount)}
                 </td>
               </tr>
             ))}

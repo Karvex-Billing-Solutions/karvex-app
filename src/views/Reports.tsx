@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useStore } from '@/store/StoreContext';
-import { formatINR, monthlyFlow, summary } from '@/data/mockData';
-import { FileText, TrendingUp, TrendingDown, Wallet, Receipt, Download, IndianRupee } from 'lucide-react';
-import { useToast } from '@/components/Toast';
+import { useStore, type Voucher } from '@/store/StoreContext';
+import { formatINR, fmtDay, todayISO, financialYearStart, round2 } from '@/lib/format';
+import { computePnL } from '@/lib/pnl';
+import { rateWise, type RateRow } from '@/lib/voucher';
+import { FileText, TrendingUp, TrendingDown, Wallet, Receipt, IndianRupee } from 'lucide-react';
+import ExportButtons from '@/components/ExportButtons';
+import { type ExportDoc, type ExportTable } from '@/lib/exporter';
 
 const REPORTS = [
   { key: 'sales', label: 'Sales Report', icon: TrendingUp },
@@ -15,52 +18,104 @@ const REPORTS = [
 
 type ReportKey = (typeof REPORTS)[number]['key'];
 
-export default function Reports() {
-  const { vouchers, expenses, items } = useStore();
-  const { notify } = useToast();
-  const [active, setActive] = useState<ReportKey>('sales');
-  const [from, setFrom] = useState('2026-04-01');
-  const [to, setTo] = useState('2026-10-31');
+const sumRows = (rows: RateRow[]) => rows.reduce((a, r) => ({
+  taxable: round2(a.taxable + r.taxable), cgst: round2(a.cgst + r.cgst), sgst: round2(a.sgst + r.sgst), igst: round2(a.igst + r.igst), tax: round2(a.tax + r.tax),
+}), { taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0 });
 
-  const inRange = (d: string) => d >= from && d <= to;
+export default function Reports() {
+  const { vouchers, expenses, items, bills, preferences } = useStore();
+  const [active, setActive] = useState<ReportKey>('sales');
+  const [from, setFrom] = useState(() => financialYearStart(preferences.fiscalYearStart));
+  const [to, setTo] = useState(todayISO);
 
   const data = useMemo(() => {
-    const sales = vouchers.filter((v) => v.kind === 'Sale' && inRange(v.date));
-    const purchases = vouchers.filter((v) => v.kind === 'Purchase' && inRange(v.date));
-    const exp = expenses.filter((e) => inRange(e.date));
-    const revenue = sales.reduce((s, v) => s + (v.subtotal - v.discount), 0);
-    const cogs = purchases.reduce((s, v) => s + (v.subtotal - v.discount), 0);
-    const expTotal = exp.reduce((s, e) => s + e.amount, 0);
+    const inRange = (d: string) => d >= from && d <= to;
+    const byDate = (a: Voucher, b: Voucher) => a.date.localeCompare(b.date);
+    const sales = vouchers.filter((v) => v.kind === 'Sale' && inRange(v.date)).sort(byDate);
+    const purchases = vouchers.filter((v) => v.kind === 'Purchase' && inRange(v.date)).sort(byDate);
+    const exp = expenses.filter((e) => inRange(e.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const gstSales = rateWise(sales);
+    const gstPurchases = rateWise(purchases);
     return {
-      sales, purchases, exp, revenue, cogs, expTotal,
-      gross: revenue - cogs,
-      net: revenue - cogs - expTotal,
-      gstOut: sales.reduce((s, v) => s + v.gst, 0),
-      gstIn: purchases.reduce((s, v) => s + v.gst, 0),
-      stockValue: items.reduce((s, i) => s + i.stock * i.purchasePrice, 0),
+      sales, purchases, exp, gstSales, gstPurchases,
+      expTotal: round2(exp.reduce((s, e) => s + e.amount, 0)),
+      pnl: computePnL(vouchers, expenses, from, to),
+      stockValue: round2(items.reduce((s, i) => s + i.stock * i.purchasePrice, 0)),
     };
   }, [vouchers, expenses, items, from, to]);
 
-  const exportCsv = () => {
-    let rows: string[][] = [];
-    let filename = `${active}-report.csv`;
-    if (active === 'sales') rows = [['Number', 'Party', 'Date', 'Subtotal', 'GST', 'Total', 'Status'], ...data.sales.map((v) => [v.number, v.partyName, v.date, String(v.subtotal - v.discount), String(v.gst), String(v.total), v.status])];
-    else if (active === 'purchases') rows = [['Number', 'Party', 'Date', 'Subtotal', 'GST', 'Total', 'Status'], ...data.purchases.map((v) => [v.number, v.partyName, v.date, String(v.subtotal - v.discount), String(v.gst), String(v.total), v.status])];
-    else if (active === 'expense') rows = [['Date', 'Category', 'Description', 'Mode', 'Amount'], ...data.exp.map((e) => [e.date, e.category, e.description, e.mode, String(e.amount)])];
-    else if (active === 'gst') rows = [['Output GST', 'Input GST', 'Net Payable'], [String(data.gstOut), String(data.gstIn), String(data.gstOut - data.gstIn)]];
-    else if (active === 'stock') rows = [['Item', 'SKU', 'Stock', 'Unit Cost', 'Value'], ...items.map((i) => [i.name, i.sku, String(i.stock), String(i.purchasePrice), String(i.stock * i.purchasePrice)])];
-    else if (active === 'pl') rows = [['Section', 'Amount'], ['Revenue', String(data.revenue)], ['COGS', String(-data.cogs)], ['Gross Profit', String(data.gross)], ['Operating Expenses', String(-data.expTotal)], ['Net Profit', String(data.net)]];
-    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
-    notify('Report exported as CSV');
+  const outTax = sumRows(data.gstSales);
+  const inTax = sumRows(data.gstPurchases);
+
+  const voucherTable = (name: string, list: Voucher[]): ExportTable => ({
+    name,
+    columns: [
+      { header: 'Number' }, { header: 'Party' }, { header: 'Date' }, { header: 'Taxable', kind: 'money' },
+      { header: 'GST', kind: 'money' }, { header: 'Total', kind: 'money' }, { header: 'Balance', kind: 'money' }, { header: 'Status' },
+    ],
+    rows: list.map((v) => [v.number, v.partyName, fmtDay(v.date), v.taxable, v.gst, v.total, bills[v.id]?.balance ?? 0, bills[v.id]?.status ?? '']),
+    footer: ['Total', '', '', round2(list.reduce((a, v) => a + v.taxable, 0)), round2(list.reduce((a, v) => a + v.gst, 0)),
+      round2(list.reduce((a, v) => a + v.total, 0)), round2(list.reduce((a, v) => a + Math.max(bills[v.id]?.balance ?? 0, 0), 0)), ''],
+  });
+
+  const gstTable = (name: string, rows: RateRow[]): ExportTable => {
+    const t = sumRows(rows);
+    return {
+      name,
+      columns: [{ header: 'GST Rate' }, { header: 'Taxable', kind: 'money' }, { header: 'CGST', kind: 'money' }, { header: 'SGST', kind: 'money' }, { header: 'IGST', kind: 'money' }, { header: 'Total Tax', kind: 'money' }],
+      rows: rows.map((r) => [`${r.rate}%`, r.taxable, r.cgst, r.sgst, r.igst, r.tax]),
+      footer: ['Total', t.taxable, t.cgst, t.sgst, t.igst, t.tax],
+    };
   };
 
+  const plRows: [string, number][] = [
+    ['Sales (after discount, before GST)', data.pnl.revenue],
+    ['Less: Cost of goods sold', -data.pnl.cogs],
+    ['Gross Profit', data.pnl.grossProfit],
+    ['Less: Expenses', -data.pnl.operatingExpenses],
+  ];
+
+  const tables = (): ExportTable[] => {
+    switch (active) {
+      case 'sales': return [voucherTable('Sales', data.sales)];
+      case 'purchases': return [voucherTable('Purchases', data.purchases)];
+      case 'expense': return [{
+        name: 'Expenses',
+        columns: [{ header: 'Date' }, { header: 'Category' }, { header: 'Description' }, { header: 'Mode' }, { header: 'Amount', kind: 'money' }],
+        rows: data.exp.map((e) => [fmtDay(e.date), e.category, e.description, e.mode, e.amount]),
+        footer: ['Total', '', '', '', data.expTotal],
+      }];
+      case 'gst': return [
+        gstTable('Output GST (Sales)', data.gstSales),
+        gstTable('Input GST (Purchases)', data.gstPurchases),
+        { name: 'Net GST', columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
+          rows: [['Output GST', outTax.tax], ['Less: Input GST', -inTax.tax]], footer: ['Net GST payable', round2(outTax.tax - inTax.tax)] },
+      ];
+      case 'stock': return [{
+        name: 'Stock Valuation',
+        columns: [{ header: 'Item' }, { header: 'HSN' }, { header: 'Stock' }, { header: 'Unit Cost', kind: 'money' }, { header: 'Value', kind: 'money' }],
+        rows: items.map((i) => [i.name, i.hsn, `${i.stock} ${i.unit}`, i.purchasePrice, round2(i.stock * i.purchasePrice)]),
+        footer: ['Total Stock Value', '', '', '', data.stockValue],
+      }];
+      case 'pl': return [{
+        name: 'Profit & Loss',
+        columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
+        rows: plRows,
+        footer: ['Net Profit', data.pnl.netProfit],
+      }];
+    }
+  };
+
+  const label = REPORTS.find((r) => r.key === active)?.label ?? 'Report';
+  const exportDoc = (): ExportDoc => ({
+    title: label,
+    subtitle: active === 'stock' ? `As on ${fmtDay(todayISO())}` : `${fmtDay(from)} – ${fmtDay(to)}`,
+    filename: `${active}-report-${from}-to-${to}`,
+    tables: tables(),
+  });
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {REPORTS.map((r) => {
           const Icon = r.icon;
@@ -68,7 +123,7 @@ export default function Reports() {
             <button
               key={r.key}
               onClick={() => setActive(r.key)}
-              className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition ${active === r.key ? 'border-emerald-500 bg-emerald-50/50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+              className={`flex flex-col items-center gap-1.5 p-3 rounded-md border transition ${active === r.key ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
             >
               <Icon className="h-5 w-5" />
               <span className="text-xs font-medium text-center">{r.label}</span>
@@ -77,113 +132,61 @@ export default function Reports() {
         })}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+      <div className="card p-4 flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">{REPORTS.find((r) => r.key === active)?.label}</h3>
-          <p className="text-xs text-slate-500">Filter by date range</p>
+          <h3 className="card-title">{label}</h3>
+          <p className="text-xs text-slate-500">{active === 'stock' ? 'Current stock at purchase price' : 'Filter by date range'}</p>
         </div>
-        <div className="flex items-end gap-2">
-          <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="px-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-emerald-500 focus:outline-none" /></label>
-          <label className="block"><span className="block text-xs font-medium text-slate-600 mb-1">To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="px-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-emerald-500 focus:outline-none" /></label>
-          <button onClick={exportCsv} className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium px-3 py-2 rounded-lg transition whitespace-nowrap h-[38px]">
-            <Download className="h-4 w-4" /> Export
-          </button>
+        <div className="flex flex-wrap items-end gap-2">
+          {active !== 'stock' && (
+            <>
+              <label className="block"><span className="field-label">From</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="input !w-auto" /></label>
+              <label className="block"><span className="field-label">To</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="input !w-auto" /></label>
+            </>
+          )}
+          <ExportButtons build={exportDoc} />
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        {active === 'sales' && (
-          <ReportTable title="Sales" headers={['Number', 'Party', 'Date', 'Subtotal', 'GST', 'Total', 'Status']} rows={data.sales.map((v) => [v.number, v.partyName, fmt(v.date), formatINR(v.subtotal - v.discount), formatINR(v.gst), formatINR(v.total), v.status])} />
-        )}
-        {active === 'purchases' && (
-          <ReportTable title="Purchases" headers={['Number', 'Party', 'Date', 'Subtotal', 'GST', 'Total', 'Status']} rows={data.purchases.map((v) => [v.number, v.partyName, fmt(v.date), formatINR(v.subtotal - v.discount), formatINR(v.gst), formatINR(v.total), v.status])} />
-        )}
-        {active === 'expense' && (
-          <ReportTable title="Expenses" headers={['Date', 'Category', 'Description', 'Mode', 'Amount']} rows={data.exp.map((e) => [fmt(e.date), e.category, e.description, e.mode, formatINR(e.amount)])} />
-        )}
-        {active === 'gst' && (
-          <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Stat label="Output GST (Sales)" value={formatINR(data.gstOut)} tone="emerald" />
-            <Stat label="Input GST (Purchases)" value={formatINR(data.gstIn)} tone="rose" />
-            <Stat label="Net GST Payable" value={formatINR(data.gstOut - data.gstIn)} tone="amber" />
-            <div className="sm:col-span-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-500">
-              Includes seeded demo GST totals: output {formatINR(summary.gstCollected)}, input {formatINR(summary.gstPaid)}.
-            </div>
-          </div>
-        )}
-        {active === 'stock' && (
-          <ReportTable title="Stock Valuation" headers={['Item', 'SKU', 'Stock', 'Unit Cost', 'Value']} rows={items.map((i) => [i.name, i.sku, `${i.stock} ${i.unit}`, formatINR(i.purchasePrice), formatINR(i.stock * i.purchasePrice)])} footer={['Total Stock Value', '', '', '', formatINR(data.stockValue)]} />
-        )}
+      <div className="space-y-4">
+        {tables().map((t) => <ReportTable key={t.name} table={t} showTitle={active === 'gst'} />)}
         {active === 'pl' && (
-          <div className="p-6 space-y-3">
-            <PLRow label="Revenue (Sales)" value={data.revenue} tone="pos" />
-            <PLRow label="Less: Cost of Goods Sold" value={-data.cogs} tone="neg" />
-            <div className="flex items-center justify-between py-3 bg-emerald-50 -mx-6 px-6 border-y border-emerald-100">
-              <span className="text-sm font-semibold text-slate-700">Gross Profit</span>
-              <span className={`text-sm font-semibold ${data.gross >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{formatINR(data.gross)}</span>
-            </div>
-            <PLRow label="Less: Operating Expenses" value={-data.expTotal} tone="neg" />
-            <div className="flex items-center justify-between py-3 bg-slate-100 -mx-6 px-6 rounded-b-2xl">
-              <span className="text-sm font-semibold text-slate-800">Net Profit</span>
-              <span className={`text-base font-semibold ${data.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{formatINR(data.net)}</span>
-            </div>
-            <p className="text-xs text-slate-400 pt-2">Demo trend (6 months): {monthlyFlow.map((m) => `${m.month} ${formatINR(m.credit - m.debit)}`).join(' · ')}</p>
-          </div>
+          <p className="text-xs text-slate-500">
+            Cost of goods sold uses the purchase price saved on each sale. Purchases in this period: {formatINR(data.pnl.purchases)}.
+          </p>
         )}
       </div>
     </div>
   );
 }
 
-function fmt(d: string) { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); }
-
-function ReportTable({ title, headers, rows, footer }: { title: string; headers: string[]; rows: string[][]; footer?: string[] }) {
+function ReportTable({ table, showTitle }: { table: ExportTable; showTitle: boolean }) {
+  const right = (i: number) => table.columns[i]?.kind === 'money' || table.columns[i]?.kind === 'num';
+  const cell = (v: string | number | undefined, i: number) =>
+    typeof v === 'number' && table.columns[i]?.kind === 'money' ? formatINR(v) : String(v ?? '');
   return (
-    <div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+    <div className="card overflow-hidden">
+      {showTitle && <div className="card-header"><h3 className="card-title">{table.name}</h3></div>}
+      <div className="table-wrap">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-400 bg-slate-50">
-              {headers.map((h, i) => <th key={i} className={`px-5 py-3 font-medium ${i >= headers.length - 2 ? 'text-right' : ''}`}>{h}</th>)}
-            </tr>
+            <tr>{table.columns.map((c, i) => <th key={i} className={right(i) ? 'text-right' : ''}>{c.header}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.length === 0 && <tr><td colSpan={headers.length} className="px-5 py-8 text-center text-slate-400">No records in the selected range.</td></tr>}
-            {rows.map((r, ri) => (
-              <tr key={ri} className="hover:bg-slate-50 transition">
-                {r.map((c, ci) => <td key={ci} className={`px-5 py-3 ${ci >= headers.length - 2 ? 'text-right font-medium text-slate-800' : 'text-slate-600'}`}>{c}</td>)}
+          <tbody>
+            {table.rows.length === 0 && <tr><td colSpan={table.columns.length} className="empty-state">No records in the selected range.</td></tr>}
+            {table.rows.map((r, ri) => (
+              <tr key={ri}>
+                {r.map((c, ci) => <td key={ci} className={right(ci) ? 'text-right font-medium text-slate-800 whitespace-nowrap' : 'text-slate-600'}>{cell(c, ci)}</td>)}
               </tr>
             ))}
           </tbody>
-          {footer && (
+          {table.footer && (
             <tfoot>
-              <tr className="bg-slate-50 font-semibold text-slate-800">
-                {footer.map((c, ci) => <td key={ci} className={`px-5 py-3 ${ci >= headers.length - 2 ? 'text-right' : ''}`}>{c}</td>)}
-              </tr>
+              <tr>{table.footer.map((c, ci) => <td key={ci} className={right(ci) ? 'text-right whitespace-nowrap' : ''}>{cell(c, ci)}</td>)}</tr>
             </tfoot>
           )}
         </table>
       </div>
-      <p className="sr-only">{title}</p>
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone: 'emerald' | 'rose' | 'amber' }) {
-  const map = { emerald: 'text-emerald-600', rose: 'text-rose-600', amber: 'text-amber-600' };
-  return (
-    <div className="rounded-xl bg-slate-50 p-5 border border-slate-100">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className={`text-2xl font-semibold mt-1 ${map[tone]}`}>{value}</p>
-    </div>
-  );
-}
-
-function PLRow({ label, value, tone }: { label: string; value: number; tone: 'pos' | 'neg' }) {
-  return (
-    <div className="flex items-center justify-between py-3 border-b border-slate-100 last:border-0">
-      <span className="text-sm text-slate-600">{label}</span>
-      <span className={`text-sm font-semibold ${tone === 'pos' ? 'text-emerald-600' : 'text-rose-600'}`}>{formatINR(value)}</span>
     </div>
   );
 }

@@ -30,10 +30,10 @@ export default function ConfirmDialog({
       onClose={onCancel}
       footer={
         <div className="flex justify-end gap-2">
-          <button onClick={onCancel} className="px-4 py-2 text-sm rounded-lg text-slate-600 hover:bg-slate-100">{cancelLabel}</button>
+          <button onClick={onCancel} className="btn btn-secondary">{cancelLabel}</button>
           <button
             onClick={onConfirm}
-            className={`px-4 py-2 text-sm rounded-lg text-white font-medium ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+            className={`btn ${tone === 'danger' ? 'btn-danger' : 'btn-primary'}`}
           >
             {confirmLabel}
           </button>
@@ -41,10 +41,10 @@ export default function ConfirmDialog({
       }
     >
       <div className="flex items-start gap-3">
-        <span className={`h-10 w-10 rounded-xl flex items-center justify-center ${tone === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'}`}>
+        <span className={`h-8 w-8 shrink-0 rounded-md flex items-center justify-center ${tone === 'danger' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
           <AlertTriangle className="h-5 w-5" />
         </span>
-        <p className="text-sm text-slate-600 pt-1">{message}</p>
+        <p className="text-sm text-slate-700 pt-1">{message}</p>
       </div>
     </Modal>
   );

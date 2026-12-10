@@ -10,34 +10,33 @@ interface SummaryCardProps {
   caption?: string;
 }
 
+// Icons stay neutral; colour is reserved for meaning (the delta pill below).
 const toneMap = {
-  emerald: 'bg-emerald-50 text-emerald-600',
-  rose: 'bg-rose-50 text-rose-600',
-  sky: 'bg-sky-50 text-sky-600',
-  amber: 'bg-amber-50 text-amber-600',
+  emerald: 'text-slate-500',
+  rose: 'text-slate-500',
+  sky: 'text-slate-500',
+  amber: 'text-slate-500',
 };
 
 export default function SummaryCard({ label, value, delta, icon: Icon, tone, caption }: SummaryCardProps) {
   return (
-    <div className="bg-white rounded-2xl p-5 border border-slate-200 hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between">
-        <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${toneMap[tone]}`}>
-          <Icon className="h-5 w-5" />
-        </div>
+    <div className="stat">
+      <div className="flex items-start justify-between gap-2">
+        <p className="stat-label">{label}</p>
+        <Icon className={`h-4 w-4 ${toneMap[tone]}`} />
+      </div>
+      <p className="stat-value">{value}</p>
+      <div className="mt-1.5 flex items-center gap-2 min-h-[20px]">
         {typeof delta === 'number' && (
           <span
-            className={`flex items-center gap-0.5 text-xs font-medium px-2 py-1 rounded-full ${
-              delta >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-            }`}
+            className={`pill gap-0.5 ${delta >= 0 ? 'pill-success' : 'pill-danger'}`}
           >
             {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
             {Math.abs(delta)}%
           </span>
         )}
+        {caption && <p className="stat-caption !mt-0">{caption}</p>}
       </div>
-      <p className="mt-4 text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-slate-900 tracking-tight">{value}</p>
-      {caption && <p className="mt-1 text-xs text-slate-400">{caption}</p>}
     </div>
   );
 }

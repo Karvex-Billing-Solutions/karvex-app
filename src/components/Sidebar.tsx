@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
   LayoutDashboard,
   BookOpen,
-  FileText,
+  IndianRupee,
   Users,
   Truck,
-  IndianRupee,
   Package,
   ShoppingCart,
   TrendingUp,
@@ -20,27 +23,37 @@ export type ViewKey =
   | 'dashboard'
   | 'sales'
   | 'purchases'
+  | 'paymentIn'
+  | 'paymentOut'
   | 'inventory'
   | 'expenses'
   | 'ledger'
   | 'reports'
   | 'pnl'
   | 'settings'
-  | 'invoices'
   | 'customers'
   | 'suppliers'
   | 'account';
 
+type IconType = React.ComponentType<{ className?: string }>;
+
 interface NavItem {
   key: ViewKey;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: IconType;
+  children?: { key: ViewKey; label: string; icon: IconType }[];
 }
 
 const mainNav: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { key: 'sales', label: 'Sales', icon: ShoppingCart },
-  { key: 'purchases', label: 'Purchases', icon: Receipt },
+  {
+    key: 'sales', label: 'Sales', icon: ShoppingCart,
+    children: [{ key: 'paymentIn', label: 'Payment In', icon: ArrowDownLeft }],
+  },
+  {
+    key: 'purchases', label: 'Purchases', icon: Receipt,
+    children: [{ key: 'paymentOut', label: 'Payment Out', icon: ArrowUpRight }],
+  },
   { key: 'inventory', label: 'Inventory', icon: Package },
   { key: 'expenses', label: 'Expenses', icon: TrendingUp },
   { key: 'ledger', label: 'Ledger', icon: BookOpen },
@@ -49,7 +62,6 @@ const mainNav: NavItem[] = [
 ];
 
 const secondaryNav: NavItem[] = [
-  { key: 'invoices', label: 'Invoices', icon: FileText },
   { key: 'customers', label: 'Customers', icon: Users },
   { key: 'suppliers', label: 'Suppliers', icon: Truck },
   { key: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -63,77 +75,141 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
+// Labels show on mobile (drawer) and desktop; they collapse to icons only on tablet widths (md → lg).
+const labelCls = 'md:hidden lg:inline truncate';
+
+const rowBase =
+  'w-full flex items-center gap-3 px-3 h-9 rounded-md text-sm font-medium transition-colors md:justify-center lg:justify-start';
+const rowActive = 'bg-white text-brand-800 shadow-[inset_3px_0_0_0_#1f4e8c]';
+const rowIdle = 'text-white hover:bg-white/15';
+
 export default function Sidebar({ active, onChange, open, onClose, onLogout }: SidebarProps) {
   const { user } = useStore();
+  // Which dropdown groups the user has toggled; the group holding the active page is always open.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+
+  const go = (key: ViewKey) => { onChange(key); onClose(); };
 
   const NavSection = ({ items }: { items: NavItem[] }) => (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {items.map((item) => {
         const Icon = item.icon;
+        if (item.children) {
+          const groupActive = active === item.key || item.children.some((c) => c.key === active);
+          const expanded = toggled[item.key] ?? groupActive;
+          return (
+            <div key={item.key}>
+              <div className="flex items-center">
+                <button
+                  onClick={() => { onChange(item.key); setToggled((t) => ({ ...t, [item.key]: true })); onClose(); }}
+                  title={item.label}
+                  aria-current={active === item.key ? 'page' : undefined}
+                  className={`${rowBase} ${active === item.key ? rowActive : groupActive ? 'text-white font-semibold hover:bg-white/15' : rowIdle}`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className={labelCls}>{item.label}</span>
+                </button>
+                <button
+                  onClick={() => setToggled((t) => ({ ...t, [item.key]: !expanded }))}
+                  aria-expanded={expanded}
+                  aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.label}`}
+                  className="md:hidden lg:flex icon-btn !text-white hover:!bg-white/15 -ml-9 mr-0.5 shrink-0 relative"
+                >
+                  <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+              {expanded && (
+                <div className="mt-0.5 space-y-0.5 lg:ml-[19px] lg:pl-3 lg:border-l lg:border-white/20">
+                  {item.children.map((c) => {
+                    const CIcon = c.icon;
+                    return (
+                      <button
+                        key={c.key}
+                        onClick={() => go(c.key)}
+                        title={c.label}
+                        aria-current={active === c.key ? 'page' : undefined}
+                        className={`${rowBase} !pl-3 ${active === c.key ? rowActive : rowIdle} font-normal`}
+                      >
+                        <CIcon className="h-[18px] w-[18px] shrink-0 hidden md:block lg:hidden" />
+                        <span className={labelCls}>{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        }
         const isActive = active === item.key;
         return (
           <button
             key={item.key}
-            onClick={() => { onChange(item.key); onClose(); }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-              isActive ? 'bg-emerald-500/15 text-emerald-300 shadow-inner' : 'text-slate-400 hover:bg-white/5 hover:text-white'
-            }`}
+            onClick={() => go(item.key)}
+            title={item.label}
+            aria-current={isActive ? 'page' : undefined}
+            className={`${rowBase} ${isActive ? rowActive : rowIdle}`}
           >
-            <Icon className="h-[18px] w-[18px]" />
-            {item.label}
-            {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+            <span className={labelCls}>{item.label}</span>
           </button>
         );
       })}
     </div>
   );
 
+  const sectionLabel = 'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1.5 md:hidden lg:block';
+  const sectionRule = 'hidden md:block lg:hidden border-t border-white/15 my-2';
+
   return (
     <>
-      {open && <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={onClose} />}
+      {open && <div className="fixed inset-0 bg-slate-900/40 z-30 md:hidden" onClick={onClose} />}
       <aside
-        className={`fixed lg:static top-0 left-0 h-full lg:h-screen w-64 bg-[#0b1437] text-slate-300 z-40 transform transition-transform duration-300 ${
-          open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        aria-label="Primary"
+        className={`fixed md:sticky top-0 left-0 h-full md:h-screen w-60 md:w-16 lg:w-60 shrink-0 bg-[#465465] border-r border-black/20 text-white z-40 transform transition-transform duration-200 ${
+          open ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         } flex flex-col`}
       >
-        <div className="px-6 py-6 flex items-center gap-3 border-b border-white/10">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white shadow-lg">
-            <IndianRupee className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-white font-semibold leading-tight">KARVEX</p>
-            <p className="text-xs text-slate-400">Accounts Suite</p>
+        <div className="px-4 md:px-0 lg:px-4 h-14 flex items-center gap-2.5 md:justify-center lg:justify-start border-b border-white/15">
+          <img src="/logo-light.png" alt="KARVEX" className="h-10 w-10 shrink-0 object-contain" />
+          <div className="md:hidden lg:block">
+            <p className="text-white font-semibold text-sm leading-tight">KARVEX</p>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 overflow-y-auto">
-          <p className="px-3 text-[10px] uppercase tracking-wider text-slate-500 mb-2">Main</p>
+        <nav className="flex-1 px-2 py-3 overflow-y-auto">
+          <p className={sectionLabel}>Main</p>
           <NavSection items={mainNav} />
-          <p className="px-3 text-[10px] uppercase tracking-wider text-slate-500 mt-5 mb-2">Manage</p>
+          <p className={`${sectionLabel} mt-5`}>Manage</p>
+          <div className={sectionRule} />
           <NavSection items={secondaryNav} />
         </nav>
 
-        <div className="px-3 py-3 border-t border-white/10">
+        <div className="px-2 py-2 border-t border-white/15">
           <button
-            onClick={() => { onChange('account'); onClose(); }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-              active === 'account' ? 'bg-emerald-500/15 text-emerald-300' : 'text-slate-300 hover:bg-white/5'
+            onClick={() => go('account')}
+            title={user.name}
+            aria-label={user.name}
+            aria-current={active === 'account' ? 'page' : undefined}
+            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm transition-colors md:justify-center lg:justify-start ${
+              active === 'account' ? rowActive : 'text-white hover:bg-white/15'
             }`}
           >
-            <span className="h-8 w-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white text-xs font-semibold">
+            <span className="h-8 w-8 shrink-0 rounded-full bg-brand-700 flex items-center justify-center text-white text-xs font-semibold">
               {user.avatarInitials}
             </span>
-            <span className="flex-1 text-left min-w-0">
-              <span className="block truncate">{user.name}</span>
-              <span className="block text-[11px] text-slate-400 truncate">{user.role}</span>
+            <span className="flex-1 text-left min-w-0 md:hidden lg:block">
+              <span className="block truncate font-medium text-white">{user.name}</span>
+              <span className="block text-xs text-slate-200 truncate">{user.role}</span>
             </span>
-            <UserCircle className="h-4 w-4 text-slate-400" />
+            <UserCircle className="h-4 w-4 text-slate-200 md:hidden lg:block" />
           </button>
           <button
             onClick={onLogout}
-            className="mt-1 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-rose-500/10 hover:text-rose-300 transition"
+            title="Log out"
+            className="mt-0.5 w-full flex items-center gap-3 px-3 h-9 rounded-md text-sm text-white hover:bg-red-50 hover:text-red-700 transition-colors md:justify-center lg:justify-start"
           >
-            <LogOut className="h-[18px] w-[18px]" /> Log out
+            <LogOut className="h-[18px] w-[18px] shrink-0" />
+            <span className={labelCls}>Log out</span>
           </button>
         </div>
       </aside>
