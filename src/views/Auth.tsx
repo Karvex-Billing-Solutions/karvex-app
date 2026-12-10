@@ -7,6 +7,7 @@ import { captchaEnabled } from '@/lib/env';
 import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
 import { useBusy } from '@/lib/useBusy';
 import { EMAIL_RE } from '@/lib/format';
+import { businessNameError, passwordError } from '@/lib/validation';
 import { SUPPORT_EMAIL } from '@/lib/config';
 
 
@@ -101,7 +102,9 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
         if (err) setError(authMessage(err.message));
       } else if (mode === 'signup') {
         if (!name.trim()) { setError('Enter your name.'); return; }
-        if (password.length < MIN_PASSWORD) { setError(`Password must be at least ${MIN_PASSWORD} characters.`); return; }
+        if (name.trim().length > 100) { setError('Name is too long (100 characters at most).'); return; }
+        const pwProblem = passwordError(password, MIN_PASSWORD);
+        if (pwProblem) { setError(`${pwProblem}.`); return; }
         if (password !== confirm) { setError('Passwords do not match.'); return; }
         const { data, error: err } = await supabase.auth.signUp({
           email: mail, password, options: { data: { name: name.trim() }, emailRedirectTo: window.location.origin, captchaToken },
@@ -167,7 +170,8 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (password.length < MIN_PASSWORD) { setError(`Password must be at least ${MIN_PASSWORD} characters.`); return; }
+    const pwProblem = passwordError(password, MIN_PASSWORD);
+    if (pwProblem) { setError(`${pwProblem}.`); return; }
     if (password !== confirm) { setError('Passwords do not match.'); return; }
     run(async () => {
       const { error: err } = await supabase!.auth.updateUser({ password });
@@ -199,7 +203,8 @@ export function CreateBusinessScreen({ onCreated, onSignOut }: { onCreated: (id:
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!name.trim()) { setError('Enter your business name.'); return; }
+    const nameProblem = businessNameError(name);
+    if (nameProblem) { setError(`${nameProblem}.`); return; }
     run(async () => {
       try { onCreated(await createBusiness(name.trim())); }
       catch (err) { setError(friendlyError(err).message); }

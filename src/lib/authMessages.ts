@@ -1,6 +1,6 @@
 // Supabase Auth error text, turned into messages a shop owner can act on.
 
-export const MIN_PASSWORD = 8;
+export const MIN_PASSWORD = 10;
 
 export const authMessage = (msg: string): string => {
   if (/invalid login credentials/i.test(msg)) return 'Wrong email or password.';

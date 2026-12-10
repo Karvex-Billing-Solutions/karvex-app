@@ -15,6 +15,7 @@ import { useConfirm } from '@/components/confirm-context';
 import ExportButtons from '@/components/ExportButtons';
 import { fmtDate, type ExportDoc } from '@/lib/exporter';
 import { useBusy } from '@/lib/useBusy';
+import { expenseError } from '@/lib/validation';
 
 const CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport', 'Marketing', 'Maintenance', 'Misc'];
 const PAGE = 50;
@@ -40,6 +41,8 @@ export default function Expenses() {
   const openEdit = (e: Expense) => { setEditId(e.id); setForm({ date: e.date, category: e.category, description: e.description, amount: e.amount, mode: e.mode }); key.current = requestKey(); setOpen(true); };
 
   const save = () => run(async () => {
+    const problem = expenseError(form);
+    if (problem) { notify(problem, 'error'); return; }
     try {
       await saveExpense.mutateAsync({ id: editId ?? undefined, key: key.current, form });
       notify(editId ? 'Expense updated' : 'Expense added');

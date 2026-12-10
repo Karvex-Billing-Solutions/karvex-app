@@ -5,6 +5,7 @@ import { Ban, Printer, Search } from 'lucide-react';
 import * as api from '@/lib/api';
 import type { BillRow } from '@/lib/types';
 import { formatINR, fmtShort, round2, todayISO } from '@/lib/format';
+import { reasonError } from '@/lib/validation';
 import { computeTotals } from '@/lib/voucher';
 import { printCreditNote } from '@/lib/invoicePrint';
 import { requestKey, useDebounced, usePage } from '@/lib/hooks';
@@ -45,7 +46,8 @@ export function CreditNoteModal({ bill, onClose }: { bill: BillRow | null; onClo
   const submit = () => run(async () => {
     if (!bill) return;
     if (chosen.length === 0) { notify('Enter a quantity for at least one item', 'error'); return; }
-    if (!reason.trim()) { notify('Enter the reason for the credit note', 'error'); return; }
+    const reasonProblem = reasonError(reason, 'reason for the credit note');
+    if (reasonProblem) { notify(reasonProblem, 'error'); return; }
     try {
       const r = await save.mutateAsync({
         key,

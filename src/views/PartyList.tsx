@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { PartyForm, PartyWithBalance as Party } from '@/lib/types';
-import { EMAIL_RE, formatINR } from '@/lib/format';
-import { STATES, gstinError, stateFromGstin, stateName } from '@/lib/gst';
+import { formatINR } from '@/lib/format';
+import { STATES, stateFromGstin, stateName } from '@/lib/gst';
+import { partyError } from '@/lib/validation';
 import { Phone, MapPin, Mail, Plus, Pencil, Trash2, Search } from 'lucide-react';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
@@ -64,8 +65,7 @@ export default function PartyList({ kind }: { kind: 'Customer' | 'Supplier' }) {
   };
 
   const save = () => run(async () => {
-    const problem = !form.name.trim() ? `Enter the ${kind.toLowerCase()} name`
-      : gstinError(form.gstin) || (form.email && !EMAIL_RE.test(form.email) ? 'Enter a valid email address' : '');
+    const problem = partyError(form);
     if (problem) { notify(problem, 'error'); return; }
     try {
       await saveParty.mutateAsync({ id: editId ?? undefined, form: { ...form, name: form.name.trim() }, updatedAt: editing?.updatedAt });

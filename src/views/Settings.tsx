@@ -5,8 +5,9 @@ import { useToast } from '@/components/toast-context';
 import Field, { inputClass } from '@/components/Field';
 import * as api from '@/lib/api';
 import { useSave } from '@/lib/queries';
-import { STATES, gstinError, stateFromGstin } from '@/lib/gst';
-import { EMAIL_RE, PHONE_RE, todayISO } from '@/lib/format';
+import { STATES, stateFromGstin } from '@/lib/gst';
+import { todayISO } from '@/lib/format';
+import { companyError } from '@/lib/validation';
 import { useBusy } from '@/lib/useBusy';
 import { Settings as SettingsIcon, Database, Building2, Download } from 'lucide-react';
 
@@ -23,14 +24,8 @@ export default function Settings() {
   const set = (patch: Partial<Company>) => setForm({ ...form, ...patch });
 
   const saveCompany = () => {
-    if (!form.name.trim()) { notify('Company name is required', 'error'); return; }
-    const gstErr = gstinError(form.gstin);
-    if (gstErr) { notify(gstErr, 'error'); return; }
-    if (form.gstin && form.state && stateFromGstin(form.gstin) !== form.state) {
-      notify('State does not match the first two digits of your GSTIN', 'error'); return;
-    }
-    if (form.email && !EMAIL_RE.test(form.email)) { notify('Enter a valid email address', 'error'); return; }
-    if (form.phone && !PHONE_RE.test(form.phone)) { notify('Enter a valid phone number', 'error'); return; }
+    const problem = companyError(form);
+    if (problem) { notify(problem, 'error'); return; }
     run(async () => {
       try {
         const saved = await update.mutateAsync({ ...form, name: form.name.trim(), gstin: form.gstin.trim().toUpperCase(), ifsc: form.ifsc.trim().toUpperCase() });

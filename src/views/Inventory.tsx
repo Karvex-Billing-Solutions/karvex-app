@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { Item, ItemForm } from '@/lib/types';
 import { formatINR, round2 } from '@/lib/format';
 import { GST_RATES } from '@/lib/gst';
+import { itemError, stockAdjustmentError } from '@/lib/validation';
 import { Plus, Pencil, Trash2, Package, AlertTriangle, IndianRupee, Search, ArrowUpDown } from 'lucide-react';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
@@ -53,7 +54,8 @@ export default function Inventory() {
   };
 
   const save = () => run(async () => {
-    if (!form.name.trim()) { notify('Enter the item name', 'error'); return; }
+    const problem = itemError(form, { isNew: !editing });
+    if (problem) { notify(problem, 'error'); return; }
     try {
       await saveItem.mutateAsync({ id: editing?.id, form, updatedAt: editing?.updatedAt });
       notify(editing ? 'Item updated' : 'Item added');
@@ -86,8 +88,8 @@ export default function Inventory() {
 
   const submitAdjust = () => run(async () => {
     if (!adjusting) return;
-    if (!(change > 0)) { notify('Enter the quantity to add or remove', 'error'); return; }
-    if (!reason.trim()) { notify('Enter a reason for the adjustment', 'error'); return; }
+    const problem = stockAdjustmentError(change, reason);
+    if (problem) { notify(problem, 'error'); return; }
     try {
       const res = await adjustStock.mutateAsync({ id: adjusting.id, change: direction === 'add' ? change : -change, reason: reason.trim(), key: adjustKey.current });
       notify(`Stock of ${adjusting.name} is now ${res.stock} ${adjusting.unit}`);

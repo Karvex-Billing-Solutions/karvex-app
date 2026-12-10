@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/toast-context';
 import { useConfirm } from '@/components/confirm-context';
 import Field, { inputClass } from '@/components/Field';
-import { PHONE_RE } from '@/lib/format';
+import { passwordError, profileError } from '@/lib/validation';
 import { useBusy } from '@/lib/useBusy';
 import { supabase } from '@/lib/supabase';
 import * as api from '@/lib/api';
@@ -28,8 +28,8 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
   const [form, setForm] = useState({ ...profile, name: profile.name || displayName });
 
   const saveProfile = () => {
-    if (!form.name.trim()) { notify('Name cannot be empty', 'error'); return; }
-    if (form.phone && !PHONE_RE.test(form.phone)) { notify('Enter a valid phone number', 'error'); return; }
+    const problem = profileError(form);
+    if (problem) { notify(problem, 'error'); return; }
     run(async () => {
       try {
         await api.saveProfile({ name: form.name.trim(), phone: form.phone.trim(), city: form.city.trim() });
@@ -48,7 +48,8 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
   const changePassword = () => {
     if (captchaEnabled && !captchaToken) { notify('Complete the security check first', 'error'); return; }
     if (!pw.current) { notify('Enter your current password', 'error'); return; }
-    if (pw.next.length < MIN_PASSWORD) { notify(`New password must be at least ${MIN_PASSWORD} characters`, 'error'); return; }
+    const pwProblem = passwordError(pw.next, MIN_PASSWORD);
+    if (pwProblem) { notify(`New ${pwProblem.toLowerCase()}`, 'error'); return; }
     if (pw.next !== pw.confirm) { notify('New passwords do not match', 'error'); return; }
     run(async () => {
       const auth = supabase!.auth;

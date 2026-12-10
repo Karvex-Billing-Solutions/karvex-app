@@ -11,6 +11,7 @@ import { useConfirm } from '@/components/confirm-context';
 import ExportButtons from '@/components/ExportButtons';
 import { fmtDate, type ExportDoc } from '@/lib/exporter';
 import { useBusy } from '@/lib/useBusy';
+import { paymentError } from '@/lib/validation';
 import { requestKey, useDebounced, usePage } from '@/lib/hooks';
 import * as api from '@/lib/api';
 import { useBalances, useOpenBills, useParty, usePartyOptions, usePayments, useSave } from '@/lib/queries';
@@ -88,6 +89,8 @@ export default function Payments({ kind }: PaymentsProps) {
   };
 
   const save = () => run(async () => {
+    const problem = paymentError(form, partyType);
+    if (problem) { notify(problem, 'error'); return; }
     try {
       await savePayment.mutateAsync({ id: editing?.id, key: key.current, input: { kind, ...form } });
       notify(`${label} ${editing ? 'updated' : 'saved'}`);
