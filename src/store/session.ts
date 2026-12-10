@@ -2,6 +2,7 @@
 // Fast Refresh works (a file should export either components or hooks, not both).
 import { createContext, useContext } from 'react';
 import type { Company, Preferences, Profile, Role } from '@/lib/types';
+import type { Subscription } from '@/lib/api';
 
 export interface BusinessIds {
   userId: string;
@@ -11,8 +12,13 @@ export interface BusinessIds {
 export interface Business extends BusinessIds {
   email: string;
   role: Role;
-  /** Owners and staff can record bills, payments, expenses and stock; accountants only read. */
+  /** Owners and staff can record bills, payments, expenses and stock while the business's plan is active;
+   *  accountants only read. */
   canWrite: boolean;
+  /** False when the owner's KARVEX plan has ended or the account is suspended: records are read-only. */
+  licensed: boolean;
+  /** The signed-in account's plan, once loaded. */
+  subscription: Subscription | undefined;
   isOwner: boolean;
   company: Company;
   profile: Profile;

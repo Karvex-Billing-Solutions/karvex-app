@@ -1,4 +1,4 @@
-# Roadmap (plan only, nothing here is built)
+# Roadmap (plan only, nothing here is built unless marked)
 
 Order reflects dependencies: roles before invitations, credit notes before e-invoicing, subscriptions
 before public launch. Each item ships as its own migration + UI change with pgTAP tests, like the existing
@@ -19,13 +19,12 @@ Roles `owner`, `staff`, `accountant` already exist in `business_members` and RLS
 - `accept_invitation(token)`: the signed-in user's verified email must match. Adds the membership.
 - Limits: invitations per business per day, members per plan.
 
-## 3. Credit and debit notes
-Needed before e-invoicing and for correct corrections (CA_REVIEW.md items 10–11).
-- `vouchers.kind` gains `CreditNote` / `DebitNote`, with `against_voucher_id`, its own FY number series
-  (`CN-`, `DN-`), and the reason.
-- Reduces the original bill's receivable; returns stock if goods come back. GST summary and P&L subtract them.
-- Optionally lock invoices from edits after N days or after a period is marked filed, so changes must go
-  through notes.
+## 3. Debit notes and purchase returns
+Sales credit notes are **built** (`save_credit_note`, separate `credit_notes` tables, invoice locked once
+credited). Still to do, after the CA answers CA_REVIEW.md items 10–11a:
+- Debit notes (sales) and purchase returns / supplier credit notes, on the same pattern.
+- A refund voucher for a party's credit balance.
+- Optionally lock invoices from edits after N days or after a period is marked filed.
 
 ## 4. Onboarding
 - First-run wizard: business name, GSTIN (format and checksum validated), state, address, invoice
@@ -33,15 +32,13 @@ Needed before e-invoicing and for correct corrections (CA_REVIEW.md items 10–1
 - Sample-data toggle in a separate demo business that is easy to delete.
 - Import items and parties from CSV/Excel (preview, validation report, all-or-nothing).
 
-## 5. Subscriptions and webhooks
-- Payment provider with UPI/cards and mandates (Razorpay or Cashfree). Plans by bills/month and members.
-- Table `subscriptions (business_id, plan, status, current_period_end, provider_ids)`, written **only**
-  by a Supabase Edge Function that receives the provider's webhook. It verifies the HMAC signature,
-  is idempotent on the event id, stores raw events in `billing_events`, and uses the service role
-  server-side only.
-- The database enforces plan limits in `save_voucher` etc. (not only the UI). Read-only grace period
-  when payment fails, never data loss.
-- GST invoices for KARVEX's own subscription fees.
+## 5. Online payments for plans
+Plans, a 72-hour trial, server-side expiry and manual activation by an admin are **built**
+(OPERATIONS.md). Not built, and only worth adding once manual activation becomes a burden:
+- Payment provider checkout (Razorpay or Cashfree). A Supabase Edge Function receives the webhook,
+  verifies the HMAC signature, is idempotent on the event id, and calls the same activation logic as
+  `admin_activate_plan` with the service role, server-side only.
+- GST invoices for KARVEX's own subscription fees (CA_REVIEW.md 17a).
 
 ## 6. E-invoice (IRN) and e-way bill
 Only once credit notes exist and the CA has confirmed the invoice rules.
@@ -56,6 +53,6 @@ Only once credit notes exist and the CA has confirmed the invoice rules.
 - Retries via a job table, with idempotent requests and clear error messages from the portal.
 
 ## Also worth scheduling
-- `party_statement` paging/date range (SECURITY.md risk 5).
 - GSTR-1-ready exports (B2B, B2CL, B2CS, HSN summary, documents issued).
-- Privacy policy, terms, data export and account deletion (DPDP Act).
+- Self-service account closure and data export requests (now a manual process, OPERATIONS.md).
+- A per-account limit on report reads if abuse shows up (SECURITY.md risk 4).

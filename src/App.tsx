@@ -5,6 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import Sidebar, { type ViewKey } from '@/components/Sidebar';
 import Topbar from '@/components/Topbar';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import LicenseNotice from '@/components/LicenseNotice';
 import { ToastProvider } from '@/components/Toast';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { useConfirm } from '@/components/confirm-context';
@@ -32,6 +33,8 @@ const ProfitLoss = lazy(() => import('@/views/ProfitLoss'));
 const Reports = lazy(() => import('@/views/Reports'));
 const Settings = lazy(() => import('@/views/Settings'));
 const UserAccount = lazy(() => import('@/views/UserAccount'));
+const Subscription = lazy(() => import('@/views/Subscription'));
+const AdminPanel = lazy(() => import('@/views/Admin'));
 
 const viewMeta: Record<ViewKey, { title: string; subtitle: string }> = {
   dashboard: { title: 'Dashboard', subtitle: 'What you are owed, what you owe, and this month at a glance' },
@@ -48,6 +51,7 @@ const viewMeta: Record<ViewKey, { title: string; subtitle: string }> = {
   customers: { title: 'Customers', subtitle: 'Manage buyer accounts and balances' },
   suppliers: { title: 'Suppliers', subtitle: 'Manage vendor accounts and balances' },
   account: { title: 'My Account', subtitle: 'Your profile and sign-in' },
+  subscription: { title: 'Subscription', subtitle: 'Your KARVEX plan, its validity and how to renew' },
 };
 
 const viewPath: Record<ViewKey, string> = {
@@ -65,6 +69,7 @@ const viewPath: Record<ViewKey, string> = {
   customers: '/customers',
   suppliers: '/suppliers',
   account: '/account',
+  subscription: '/subscription',
 };
 
 const pathToView = Object.fromEntries(
@@ -100,6 +105,7 @@ function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar title={meta.title} subtitle={meta.subtitle} onMenu={() => setSidebarOpen(true)} onNavigate={setView} onLogout={logout} />
         <main className="flex-1 p-4 sm:p-6 w-full max-w-[1440px] mx-auto">
+          {view !== 'subscription' && <LicenseNotice onPlans={() => setView('subscription')} />}
           <ErrorBoundary resetKey={view}>
           <Suspense fallback={<div className="card"><p className="px-4 py-8 text-center text-sm text-slate-500">Loading…</p></div>}>
           {view === 'dashboard' && <Dashboard onNavigate={setView} />}
@@ -116,6 +122,7 @@ function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
           {view === 'customers' && <PartyList kind="Customer" />}
           {view === 'suppliers' && <PartyList kind="Supplier" />}
           {view === 'account' && <UserAccount onLogout={logout} />}
+          {view === 'subscription' && <Subscription />}
           </Suspense>
           </ErrorBoundary>
         </main>
@@ -163,6 +170,7 @@ const businessKey = (userId: string) => `karvex_business:${userId}`;
 /** Real accounts; each business's records are stored online and read through the database's access rules. */
 function CloudRoot() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const qc = useQueryClient();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [recovery, setRecovery] = useState(false);
@@ -246,6 +254,15 @@ function CloudRoot() {
   if (!session) return <AuthScreen key={notice} notice={notice} />;
   if (!mfaKnown) return <Centered><p className="text-sm text-slate-600">Checking your sign-in…</p></Centered>;
   if (needsMfa) return <MfaChallengeScreen onSignOut={signOut} />;
+  // KARVEX's own administration. Who may use it is decided by the database (platform admin + two-step
+  // verification); this only chooses the screen.
+  if (pathname.replace(/\/$/, '') === '/admin') {
+    return (
+      <Suspense fallback={<Centered><p className="text-sm text-slate-600">Loading…</p></Centered>}>
+        <AdminPanel userId={session.user.id} email={session.user.email ?? ''} onSignOut={signOut} />
+      </Suspense>
+    );
+  }
   if (memberships.isError) {
     return (
       <Centered>

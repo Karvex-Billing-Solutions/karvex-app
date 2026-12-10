@@ -32,9 +32,13 @@ Run nightly from a trusted machine or a scheduled GitHub Action that has the con
 secret (Supabase → Connect → Session pooler; use a dedicated read-only role if you add one):
 
 ```sh
-pg_dump "$PROD_DB_URL" --format=custom --no-owner --no-privileges \
+pg_dump "$PROD_DB_URL" --format=custom --no-owner \
   --schema=public --schema=auth --file="karvex-$(date +%F).dump"
 ```
+
+Keep the privileges in the dump (no `--no-privileges`): the app's security depends on `REVOKE`s
+(customers must not be able to read licences, call internal functions or write tables directly), and a
+restore without them reopens everything that Supabase grants by default.
 
 Store dumps encrypted (e.g. `age` or an encrypted bucket), outside Supabase, for 30+ days. They contain
 customer names, GSTINs and phone numbers. Treat them as sensitive personal data.
@@ -47,10 +51,21 @@ customer names, GSTINs and phone numbers. Treat them as sensitive personal data.
 3. **Restore to a new project first, not over production** (Supabase → Database → Backups → *Restore to
    new project*, or PITR to a chosen time). For a logical dump:
    ```sh
-   pg_restore --no-owner --no-privileges --clean --if-exists -d "$NEW_DB_URL" karvex-YYYY-MM-DD.dump
+   pg_restore --no-owner --clean --if-exists -d "$NEW_DB_URL" karvex-YYYY-MM-DD.dump
    ```
 4. **Check it:** `npx supabase migration list` matches the repo; row counts of `vouchers`, `payments`,
    `expenses` look right; the latest invoice numbers per financial year; sign in as a test user.
+   Then check access is still locked down (each query must return 0):
+   ```sql
+   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;            -- tables without RLS
+   select count(*) from information_schema.role_table_grants
+    where table_schema = 'public' and grantee = 'anon';                                -- anon table grants
+   select count(*) from information_schema.role_table_grants
+    where table_schema = 'public' and grantee = 'authenticated'
+      and table_name in ('account_licenses','subscription_payments','platform_admins','admin_actions',
+                         'plans','trial_grants','rate_limits','rate_counters');           -- licensing tables
+   ```
 5. **Switch over:** either restore the same point onto production (Supabase dashboard), or point the site
    at the new project (update the GitHub variables and redeploy; auth users come with the `auth`
    schema dump, but users must sign in again).
@@ -62,5 +77,11 @@ customer names, GSTINs and phone numbers. Treat them as sensitive personal data.
 ## Test it
 
 Restore a backup into a scratch project **every quarter** and run the checks in step 4. A backup that
-has never been restored is not a backup. (A dump-and-restore of the test database was verified during
-hardening. That did not test a restore of the production project.)
+has never been restored is not a backup.
+
+**Rehearsal done on 2026-12-10 (local, isolated database, not production):** a 22,159-invoice test
+database (public + auth schemas) was dumped with the command above (14 MB) and restored into an empty
+database in about 7 seconds. Row counts, invoice totals and the profit-and-loss report were identical;
+the only restore message was the harmless "schema public already exists"; the access checks above all
+returned 0. This does not test restoring a Supabase project or a Supabase backup: do that on staging
+before launch.

@@ -36,13 +36,16 @@ const esc = (s: string | number) =>
 
 const stateLabel = (code: string) => (code ? `${stateName(code)} (${code})` : '');
 
-export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | undefined): string {
-  const bill = v.status === 'Cancelled' ? undefined : { paid: v.paid, balance: v.balance };
+/** A credit note is printed in the invoice layout, with the invoice it is against and its reason. */
+export interface CreditNoteInfo { invoiceNumber: string; invoiceDate: string; reason: string }
+
+export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | undefined, credit?: CreditNoteInfo): string {
+  const bill = v.status === 'Cancelled' || credit ? undefined : { paid: v.paid, balance: v.balance };
   const cancelled = v.recordStatus === 'Cancelled';
-  const isSale = v.kind === 'Sale';
-  const title = isSale ? (company.gstin ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
-  const numberLabel = isSale ? 'Invoice No.' : 'Supplier Bill No.';
-  const partyLabel = isSale ? 'Bill To' : 'Supplier';
+  const isSale = v.kind === 'Sale' && !credit;
+  const title = credit ? 'CREDIT NOTE' : isSale ? (company.gstin ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
+  const numberLabel = credit ? 'Credit Note No.' : isSale ? 'Invoice No.' : 'Supplier Bill No.';
+  const partyLabel = credit ? 'Customer' : isSale ? 'Bill To' : 'Supplier';
 
   // Every line is escaped here, so it can be inserted as HTML below.
   const companyLines = [
@@ -64,6 +67,8 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
   const meta: [string, string][] = [
     [numberLabel, v.number],
     ['Date', fmtDay(v.date)],
+    ...(credit ? [['Against Invoice', `${credit.invoiceNumber} dated ${fmtDay(credit.invoiceDate)}`] as [string, string],
+      ['Reason', credit.reason] as [string, string]] : []),
     ...(v.dueDate ? [['Due Date', fmtDay(v.dueDate)] as [string, string]] : []),
     ...(v.placeOfSupply ? [['Place of Supply', stateLabel(v.placeOfSupply)] as [string, string]] : []),
     ...(v.vehicleNumber ? [['Vehicle No.', v.vehicleNumber] as [string, string]] : []),
@@ -172,7 +177,7 @@ ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cance
       ${bill ? `<tr><td>${isSale ? 'Received' : 'Paid'}</td><td class="r">${formatAmount(bill.paid)}</td></tr>
       <tr><td><b>Balance Due</b></td><td class="r"><b>${formatAmount(Math.max(bill.balance, 0))}</b></td></tr>` : ''}
     </table>
-    ${isSale ? `<div class="sign">For ${esc(company.name || 'Your Company')}<br><br><br><span class="muted">Authorised Signatory</span></div>` : ''}
+    ${isSale || credit ? `<div class="sign">For ${esc(company.name || 'Your Company')}<br><br><br><span class="muted">Authorised Signatory</span></div>` : ''}
   </div>
 </div>
 <p class="muted" style="text-align:center;margin-top:8px;font-size:9px">This is a computer-generated document.</p>
@@ -181,4 +186,8 @@ ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cance
 
 export function printVoucher(v: Voucher, company: Company, party: PrintParty | undefined): void {
   printDocument(invoiceHtml(v, company, party), `${v.kind === 'Sale' ? 'invoice' : 'purchase'}-${v.number}`);
+}
+
+export function printCreditNote(v: Voucher, company: Company, party: PrintParty | undefined, credit: CreditNoteInfo): void {
+  printDocument(invoiceHtml(v, company, party, credit), `credit-note-${v.number}`);
 }

@@ -16,6 +16,7 @@ import {
   Settings as SettingsIcon,
   UserCircle,
   LogOut,
+  BadgeCheck,
 } from 'lucide-react';
 import { useBusiness } from '@/store/session';
 
@@ -33,7 +34,8 @@ export type ViewKey =
   | 'settings'
   | 'customers'
   | 'suppliers'
-  | 'account';
+  | 'account'
+  | 'subscription';
 
 type IconType = React.ComponentType<{ className?: string }>;
 
@@ -65,6 +67,7 @@ const secondaryNav: NavItem[] = [
   { key: 'customers', label: 'Customers', icon: Users },
   { key: 'suppliers', label: 'Suppliers', icon: Truck },
   { key: 'settings', label: 'Settings', icon: SettingsIcon },
+  { key: 'subscription', label: 'Subscription', icon: BadgeCheck },
 ];
 
 interface SidebarProps {

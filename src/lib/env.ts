@@ -19,6 +19,9 @@ const schema = z.object({
   turnstileSiteKey: z.string().optional(),
   sentryDsn: z.string().optional(),
   appEnv: z.enum(['development', 'staging', 'production', 'test']).default('development'),
+}).refine((e) => (e.appEnv !== 'production' && e.appEnv !== 'staging') || !!e.turnstileSiteKey, {
+  // A deployed copy without the CAPTCHA refuses to run rather than run without it.
+  message: 'staging and production need VITE_TURNSTILE_SITE_KEY',
 });
 
 function isServiceRoleJwt(key: string): boolean {

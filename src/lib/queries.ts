@@ -29,10 +29,11 @@ export function makeQueryClient(): QueryClient {
 /** Kinds of cached data. A save invalidates only the kinds it affects. */
 export type Topic =
   | 'company' | 'bills' | 'bill' | 'openBills' | 'payments' | 'expenses' | 'items' | 'itemOptions' | 'movements'
-  | 'parties' | 'partyOptions' | 'statement' | 'summary' | 'reports' | 'search';
+  | 'parties' | 'partyOptions' | 'statement' | 'summary' | 'reports' | 'search' | 'creditNotes';
 
 const AFFECTS = {
-  voucher: ['bills', 'bill', 'openBills', 'payments', 'items', 'itemOptions', 'movements', 'parties', 'partyOptions', 'statement', 'summary', 'reports', 'search'],
+  voucher: ['bills', 'bill', 'openBills', 'payments', 'items', 'itemOptions', 'movements', 'parties', 'partyOptions', 'statement', 'summary', 'reports', 'search', 'creditNotes'],
+  creditNote: ['creditNotes', 'bills', 'bill', 'openBills', 'items', 'itemOptions', 'movements', 'parties', 'statement', 'summary', 'reports'],
   payment: ['payments', 'bills', 'bill', 'openBills', 'parties', 'statement', 'summary'],
   expense: ['expenses', 'summary', 'reports', 'search'],
   item: ['items', 'itemOptions', 'summary', 'search', 'reports'],
@@ -152,10 +153,28 @@ export function useBalances() {
   return useQuery({ queryKey: k('summary', 'balances'), queryFn: () => api.balancesSummary(businessId) });
 }
 
-export function useStatement(partyId: string) {
+export function useStatement(partyId: string, page = 0, size = 100) {
   const k = useKey();
   const { businessId } = useBusinessIds();
-  return useQuery({ queryKey: k('statement', partyId), queryFn: () => api.partyStatement(businessId, partyId), enabled: !!partyId });
+  return useQuery({
+    queryKey: k('statement', partyId, page, size), placeholderData: keepPreviousData, enabled: !!partyId,
+    queryFn: () => api.partyStatement(businessId, partyId, size, page * size),
+  });
+}
+
+export function useCreditNotes(search: string, page: number, size = 20) {
+  const k = useKey();
+  const { businessId } = useBusinessIds();
+  return useQuery({
+    queryKey: k('creditNotes', search, page, size), placeholderData: keepPreviousData,
+    queryFn: () => api.listCreditNotes(businessId, search, size, page * size),
+  });
+}
+
+export function useCreditableLines(voucherId: string | null) {
+  const k = useKey();
+  const { businessId } = useBusinessIds();
+  return useQuery({ queryKey: k('creditNotes', 'lines', voucherId), queryFn: () => api.creditableLines(businessId, voucherId!), enabled: !!voucherId });
 }
 
 export function usePnl(from: string, to: string, enabled = true) {
@@ -209,5 +228,21 @@ export function useSearch(query: string) {
   return useQuery({
     queryKey: k('search', query), queryFn: () => api.globalSearch(businessId, query),
     enabled: query.trim().length > 0, staleTime: 10_000,
+  });
+}
+
+/** The signed-in account's KARVEX plan and whether the open business can be changed. Read once and kept
+ *  for 5 minutes; re-read when a save is refused for the plan (see BusinessProvider). The database
+ *  enforces the plan on every write, so this only decides what the screens offer. */
+export function subscriptionKey(userId: string, businessId?: string) {
+  return ['u', userId, 'subscription', businessId ?? ''] as const;
+}
+
+export function useSubscription(userId: string, businessId?: string) {
+  return useQuery({
+    queryKey: subscriptionKey(userId, businessId),
+    queryFn: () => api.subscriptionStatus(businessId),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }

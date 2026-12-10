@@ -11,7 +11,8 @@ import { clearDraft, loadDraft, saveDraft } from '@/lib/drafts';
 import * as api from '@/lib/api';
 import { useBills, useItemOptions, usePartyOptions, useSave } from '@/lib/queries';
 import { useBusiness } from '@/store/session';
-import { Plus, Trash2, ShoppingCart, Receipt, Pencil, Search, Printer, IndianRupee, Ban } from 'lucide-react';
+import { Plus, Trash2, ShoppingCart, Receipt, Pencil, Search, Printer, IndianRupee, Ban, Undo2 } from 'lucide-react';
+import { CreditNoteModal, CreditNotesCard } from '@/components/CreditNotes';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
@@ -78,6 +79,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
 
   // Payment against a bill
   const [payFor, setPayFor] = useState<BillRow | null>(null);
+  const [creditFor, setCreditFor] = useState<BillRow | null>(null);
   const [payAmount, setPayAmount] = useState(0);
   const [payDate, setPayDate] = useState(todayISO());
   const [payMode2, setPayMode2] = useState<PayMode>('Cash');
@@ -352,7 +354,11 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                         {canWrite && active && v.balance > 0 && (
                           <button onClick={() => openPay(v)} title={isSale ? 'Receive payment' : 'Make payment'} aria-label={`Record payment for ${v.number}`} className="icon-btn"><IndianRupee className="h-4 w-4" /></button>
                         )}
-                        {canWrite && active && (
+                        {canWrite && active && isSale && (
+                          <button onClick={() => setCreditFor(v)} disabled={busy} title="Credit note (return or price reduction)" aria-label={`Credit note for ${v.number}`} className="icon-btn"><Undo2 className="h-4 w-4" /></button>
+                        )}
+                        {/* An invoice with a credit note stays as issued (the database refuses changes). */}
+                        {canWrite && active && !v.credited && (
                           <>
                             <button onClick={() => startEdit(v)} disabled={busy} title="Edit" aria-label={`Edit ${v.number}`} className="icon-btn"><Pencil className="h-4 w-4" /></button>
                             <button onClick={() => cancelVoucher(v)} disabled={busy} title="Cancel bill" aria-label={`Cancel ${v.number}`} className="icon-btn icon-btn-danger"><Ban className="h-4 w-4" /></button>
@@ -368,6 +374,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
         </div>
         <Pager page={page} size={PAGE} count={data?.count ?? 0} onPage={setPage} loading={billsQ.isFetching} />
       </div>
+
+      {isSale && <CreditNotesCard />}
+      {isSale && <CreditNoteModal key={creditFor?.id ?? ''} bill={creditFor} onClose={() => setCreditFor(null)} />}
 
       <Modal
         open={open}

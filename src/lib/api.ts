@@ -20,6 +20,8 @@ export class ApiError extends Error {
 }
 
 export const SESSION_EXPIRED_EVENT = 'karvex:session-expired';
+/** A save was refused because the plan has ended or the account is suspended: re-read the plan state. */
+export const LICENSE_REFUSED_EVENT = 'karvex:license-refused';
 
 interface RawError { code?: string; message?: string; status?: number }
 
@@ -57,6 +59,7 @@ export function friendlyError(input: unknown): ApiError {
 function fail(err: RawError | null | undefined): never {
   const e = friendlyError(err);
   if (e.sessionExpired && typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  if (e.code === 'KX402' && typeof window !== 'undefined') window.dispatchEvent(new Event(LICENSE_REFUSED_EVENT));
   throw e;
 }
 
@@ -112,6 +115,7 @@ const itemSchema = z.object({
 const partySchema = z.object({
   id: z.string(), name: text, type: z.enum(['Customer', 'Supplier']), phone: text, email: text, gstin: text, address: text,
   city: text, state: text, openingBalance: num, updatedAt: text, billed: num.default(0), paid: num.default(0), balance: num.default(0),
+  credited: num.default(0),
 });
 
 const billRowSchema = z.object({
@@ -119,7 +123,7 @@ const billRowSchema = z.object({
   dueDate: text, placeOfSupply: text, interState: z.boolean(), vehicleNumber: text, boxes: num, notes: text,
   subtotal: num, discount: num, taxable: num, gst: num, cgst: num, sgst: num, igst: num, roundOff: num, total: num,
   recordStatus: z.enum(['Active', 'Cancelled']), cancelReason: text, createdAt: text, paid: num, balance: num,
-  status: z.enum(['Paid', 'Partial', 'Unpaid', 'Overdue', 'Cancelled']),
+  status: z.enum(['Paid', 'Partial', 'Unpaid', 'Overdue', 'Cancelled']), credited: num.default(0),
 });
 
 const lineSchema = z.object({
@@ -426,12 +430,39 @@ export async function balancesSummary(businessId: string): Promise<BalancesSumma
 }
 
 export interface StatementRow { key: string; date: string; type: string; ref: string; bill: number; paid: number; balance: number }
+export interface StatementPage {
+  /** The party's opening balance. */
+  opening: number;
+  /** Balance just before the first row of this page. */
+  pageOpening: number;
+  /** Balance after the last row of the whole statement. */
+  closing: number;
+  count: number;
+  rows: StatementRow[];
+}
 
-export async function partyStatement(businessId: string, partyId: string): Promise<{ opening: number; rows: StatementRow[] }> {
-  return parse(z.object({
-    opening: num.nullable().transform((v) => v ?? 0),
-    rows: z.array(z.object({ key: z.string(), date: z.string(), type: text, ref: text, bill: num, paid: num, balance: num })),
-  }), await rpc('party_statement', { p_business: businessId, p_party: partyId }));
+const statementSchema = z.object({
+  opening: num.nullable().transform((v) => v ?? 0),
+  pageOpening: num.nullable().transform((v) => v ?? 0),
+  closing: num.nullable().transform((v) => v ?? 0),
+  count: num,
+  rows: z.array(z.object({ key: z.string(), date: z.string(), type: text, ref: text, bill: num, paid: num, balance: num })),
+});
+
+export async function partyStatement(businessId: string, partyId: string, limit = 100, offset = 0): Promise<StatementPage> {
+  return parse(statementSchema, await rpc('party_statement', { p_business: businessId, p_party: partyId, p_limit: limit, p_offset: offset }));
+}
+
+/** The whole statement, read page by page (for exports). */
+export async function partyStatementAll(businessId: string, partyId: string): Promise<StatementPage> {
+  const first = await partyStatement(businessId, partyId, 500, 0);
+  const rows = [...first.rows];
+  while (rows.length < first.count) {
+    const next = await partyStatement(businessId, partyId, 500, rows.length);
+    if (next.rows.length === 0) break;
+    rows.push(...next.rows);
+  }
+  return { ...first, rows };
 }
 
 /* ---------------------------------------------------------------- */
@@ -493,7 +524,7 @@ export async function globalSearch(businessId: string, query: string) {
 
 /** Every record of the business, for the "Download a Copy" button. Read page by page. */
 export async function exportAll(businessId: string): Promise<Record<string, unknown[]>> {
-  const tables = ['items', 'parties', 'vouchers', 'voucher_lines', 'payments', 'expenses', 'stock_movements'] as const;
+  const tables = ['items', 'parties', 'vouchers', 'voucher_lines', 'credit_notes', 'credit_note_lines', 'payments', 'expenses', 'stock_movements'] as const;
   const out: Record<string, unknown[]> = {};
   for (const t of tables) {
     out[t] = [];
@@ -504,4 +535,166 @@ export async function exportAll(businessId: string): Promise<Record<string, unkn
     }
   }
   return out;
+}
+
+/* ---------------------------------------------------------------- */
+/* Credit notes                                                      */
+/* ---------------------------------------------------------------- */
+
+export interface CreditableLine {
+  lineNo: number; itemId: string; name: string; hsn: string; unit: string; qty: number; price: number; discount: number;
+  gstRate: number; taxable: number; creditedTaxable: number; returnedQty: number;
+}
+
+export async function creditableLines(businessId: string, voucherId: string): Promise<CreditableLine[]> {
+  return parse(z.array(z.object({
+    lineNo: num, itemId: text, name: text, hsn: text, unit: text, qty: num, price: num, discount: num, gstRate: num,
+    taxable: num, creditedTaxable: num, returnedQty: num,
+  })), await rpc('creditable_lines', { p_business: businessId, p_voucher: voucherId }));
+}
+
+export interface CreditNoteInput {
+  voucherId: string; date: string; reason: string; restock: boolean;
+  lines: { invoiceLine: number; qty: number; price: number }[];
+}
+
+export async function saveCreditNote(businessId: string, input: CreditNoteInput, key: string): Promise<{ id: string; number: string }> {
+  return parse(z.object({ id: z.string(), number: z.string() }), await rpc('save_credit_note', {
+    p_business: businessId,
+    p: {
+      idempotency_key: key, voucher_id: input.voucherId, date: input.date, reason: input.reason, restock: input.restock,
+      lines: input.lines.map((l) => ({ invoice_line: l.invoiceLine, qty: l.qty, price: l.price })),
+    },
+  }));
+}
+
+export async function cancelCreditNote(businessId: string, id: string, reason: string): Promise<void> {
+  await rpc('cancel_credit_note', { p_business: businessId, p_id: id, p_reason: reason });
+}
+
+export interface CreditNoteRow {
+  id: string; number: string; date: string; partyId: string; partyName: string; voucherId: string; invoiceNumber: string;
+  reason: string; restock: boolean; taxable: number; gst: number; total: number; recordStatus: 'Active' | 'Cancelled'; cancelReason: string;
+}
+
+const creditNoteRowSchema = z.object({
+  id: z.string(), number: text, date: z.string(), partyId: z.string(), partyName: text, voucherId: z.string(), invoiceNumber: text,
+  reason: text, restock: z.boolean(), taxable: num, gst: num, total: num, recordStatus: z.enum(['Active', 'Cancelled']), cancelReason: text,
+});
+
+export async function listCreditNotes(businessId: string, search: string, limit = 50, offset = 0): Promise<Page<CreditNoteRow> & { total: number }> {
+  return parse(z.object({ rows: z.array(creditNoteRowSchema), count: num, total: num }),
+    await rpc('list_credit_notes', { p_business: businessId, p_search: search, p_limit: limit, p_offset: offset }));
+}
+
+export async function listAllCreditNotes(businessId: string, search: string): Promise<CreditNoteRow[]> {
+  const out: CreditNoteRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await listCreditNotes(businessId, search, 500, offset);
+    out.push(...page.rows);
+    if (page.rows.length < 500) return out;
+  }
+}
+
+/** A credit note shaped like a bill, for printing; plus the invoice it is against and its reason. */
+export async function getCreditNote(businessId: string, id: string): Promise<{ bill: BillDetail; invoiceNumber: string; invoiceDate: string; reason: string }> {
+  const raw = await rpc('get_credit_note', { p_business: businessId, p_id: id });
+  const extra = parse(z.object({ invoiceNumber: text, invoiceDate: text, reason: text }), raw);
+  const bill = parse(billRowSchema.extend({ kind: z.literal('CreditNote'), lines: z.array(lineSchema) }), raw);
+  return { ...extra, bill: { ...bill, kind: 'Sale', autoPayment: null, otherPaid: 0 } };
+}
+
+/* ---------------------------------------------------------------- */
+/* Subscription (KARVEX plan)                                        */
+/* ---------------------------------------------------------------- */
+
+const licenseState = z.enum(['trial', 'pro', 'expired', 'suspended', 'none']);
+export type LicenseState = z.infer<typeof licenseState>;
+
+const subscriptionSchema = z.object({
+  state: licenseState,
+  plan: z.string().nullable(),
+  trialStartedAt: z.string().nullable(),
+  trialEndsAt: z.string().nullable(),
+  paidStartedAt: z.string().nullable(),
+  paidUntil: z.string().nullable(),
+  suspended: z.boolean(),
+  serverTime: z.string(),
+  businessState: licenseState.nullable(),
+  plans: z.array(z.object({ code: z.enum(['trial', 'pro_2y', 'pro_3y']), name: text, years: num.nullable(), priceInr: num.nullable() })),
+  payments: z.array(z.object({ plan: z.string(), amountInr: num, paymentDate: z.string(), startsAt: z.string(), expiresAt: z.string() })),
+});
+export type Subscription = z.infer<typeof subscriptionSchema>;
+
+export async function subscriptionStatus(businessId?: string): Promise<Subscription> {
+  return parse(subscriptionSchema, await rpc('subscription_status', { p_business: businessId ?? null }));
+}
+
+/* ---------------------------------------------------------------- */
+/* Platform administration                                           */
+/* ---------------------------------------------------------------- */
+
+export async function platformAdminStatus(): Promise<'none' | 'mfa_required' | 'ok'> {
+  return parse(z.enum(['none', 'mfa_required', 'ok']), await rpc('platform_admin_status', {}));
+}
+
+export interface AdminOverview { customers: number; trial: number; pro: number; expired: number; suspended: number; serverTime: string }
+
+export async function adminOverview(): Promise<AdminOverview> {
+  return parse(z.object({ customers: num, trial: num, pro: num, expired: num, suspended: num, serverTime: z.string() }),
+    await rpc('admin_overview', {}));
+}
+
+const adminCustomerSchema = z.object({
+  userId: z.string(), email: text, createdAt: z.string(), emailConfirmedAt: z.string().nullable(), state: licenseState,
+  plan: z.string().nullable(), trialStartedAt: z.string().nullable(), trialEndsAt: z.string().nullable(),
+  paidStartedAt: z.string().nullable(), paidUntil: z.string().nullable(), suspendedAt: z.string().nullable(),
+  suspendedReason: text, businesses: num,
+});
+export type AdminCustomer = z.infer<typeof adminCustomerSchema>;
+
+export async function adminCustomers(search: string, state: string, limit = 25, offset = 0): Promise<Page<AdminCustomer>> {
+  return parse(z.object({ rows: z.array(adminCustomerSchema), count: num }),
+    await rpc('admin_customers', { p_search: search, p_state: state, p_limit: limit, p_offset: offset }));
+}
+
+const adminCustomerDetailSchema = adminCustomerSchema.extend({
+  lastSignInAt: z.string().nullable(),
+  mfaEnabled: z.boolean(),
+  businessNames: z.array(z.object({ name: text, createdAt: z.string() })),
+  payments: z.array(z.object({
+    id: z.string(), plan: z.string(), amountInr: num, paymentReference: text, paymentDate: z.string(), startsAt: z.string(),
+    expiresAt: z.string(), activatedAt: z.string(), note: text,
+  })),
+  actions: z.array(z.object({ at: z.string(), action: z.string(), details: z.record(z.string(), z.unknown()), adminEmail: text })),
+});
+export type AdminCustomerDetail = z.infer<typeof adminCustomerDetailSchema>;
+
+export async function adminCustomer(userId: string): Promise<AdminCustomerDetail> {
+  return parse(adminCustomerDetailSchema, await rpc('admin_customer', { p_user: userId }));
+}
+
+export interface ActivationInput { userId: string; plan: 'pro_2y' | 'pro_3y'; amount: number; reference: string; paymentDate: string; note: string }
+
+export async function adminActivatePlan(a: ActivationInput, key: string): Promise<{ startsAt: string; expiresAt: string; replayed: boolean }> {
+  return parse(z.object({ id: z.string(), startsAt: z.string(), expiresAt: z.string(), replayed: z.boolean() }), await rpc('admin_activate_plan', {
+    p_user: a.userId, p_plan: a.plan, p_amount: a.amount, p_reference: a.reference, p_payment_date: a.paymentDate, p_key: key, p_note: a.note,
+  }));
+}
+
+export async function adminSetSuspended(userId: string, suspend: boolean, reason: string): Promise<void> {
+  await rpc('admin_set_suspended', { p_user: userId, p_suspend: suspend, p_reason: reason });
+}
+
+export async function adminSetPrice(plan: 'pro_2y' | 'pro_3y', price: number | null): Promise<void> {
+  await rpc('admin_set_price', { p_plan: plan, p_price: price });
+}
+
+export interface AdminAction { id: number; at: string; action: string; details: Record<string, unknown>; adminEmail: string; customerEmail: string }
+
+export async function adminActionLog(limit = 25, offset = 0): Promise<Page<AdminAction>> {
+  return parse(z.object({
+    rows: z.array(z.object({ id: num, at: z.string(), action: text, details: z.record(z.string(), z.unknown()), adminEmail: text, customerEmail: text })),
+    count: num,
+  }), await rpc('admin_action_log', { p_limit: limit, p_offset: offset }));
 }

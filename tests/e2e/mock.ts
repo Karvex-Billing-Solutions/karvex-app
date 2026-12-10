@@ -53,6 +53,12 @@ export class MockSupabase {
   /** When true, every refresh is refused (the session was revoked). */
   refreshFails = false;
   offline = false;
+  /** KARVEX plan state per account id (default: an active trial with 2 days 5 hours left). */
+  license: Record<string, 'trial' | 'pro' | 'expired' | 'suspended' | 'none'> = {};
+  /** Plan prices; null = not configured. */
+  prices: Record<'pro_2y' | 'pro_3y', number | null> = { pro_2y: null, pro_3y: null };
+  /** Platform admin status per account id (default 'none'). */
+  adminStatus: Record<string, 'none' | 'mfa_required' | 'ok'> = {};
   private current: Account | null = null;
 
   constructor(private accounts: Account[] = [ALICE, BOB]) {}
@@ -132,6 +138,33 @@ export class MockSupabase {
     return json(200, []);
   }
 
+  subscription(a: Account) {
+    const state = this.license[a.id] ?? 'trial';
+    const now = Date.now();
+    return {
+      state, plan: state === 'pro' ? 'pro_3y' : null,
+      trialStartedAt: new Date(now - 19 * 3600_000).toISOString(),
+      trialEndsAt: new Date(now + 53.5 * 3600_000).toISOString(),
+      paidStartedAt: state === 'pro' ? '2026-01-01T00:00:00Z' : null,
+      paidUntil: state === 'pro' ? '2029-01-01T00:00:00Z' : null,
+      suspended: state === 'suspended', serverTime: new Date(now).toISOString(),
+      businessState: state,
+      plans: [
+        { code: 'trial', name: 'Free Trial', years: null, priceInr: null },
+        { code: 'pro_2y', name: 'Pro — 2 Years', years: 2, priceInr: this.prices.pro_2y },
+        { code: 'pro_3y', name: 'Pro — 3 Years', years: 3, priceInr: this.prices.pro_3y },
+      ],
+      payments: [],
+    };
+  }
+
+  private adminRow(x: Account) {
+    const s = this.subscription(x);
+    return { userId: x.id, email: x.email, createdAt: '2026-01-01T00:00:00Z', emailConfirmedAt: '2026-01-01T00:00:00Z', state: s.state, plan: s.plan,
+      trialStartedAt: s.trialStartedAt, trialEndsAt: s.trialEndsAt, paidStartedAt: s.paidStartedAt, paidUntil: s.paidUntil,
+      suspendedAt: null, suspendedReason: '', businesses: 1 };
+  }
+
   private defaultRpc(fn: string, a: Account, body: Record<string, unknown>): unknown {
     const empty = { rows: [], count: 0 };
     switch (fn) {
@@ -151,6 +184,21 @@ export class MockSupabase {
       case 'list_parties': return empty;
       case 'open_bills': return [];
       case 'global_search': return [];
+      case 'subscription_status': return this.subscription(a);
+      case 'list_credit_notes': return { ...empty, total: 0 };
+      case 'creditable_lines': return [{ lineNo: 1, itemId: item(a).id, name: item(a).name, hsn: '', unit: 'Nos', qty: 10, price: 100, discount: 0, gstRate: 18, taxable: 1000, creditedTaxable: 0, returnedQty: 0 }];
+      case 'save_credit_note': return { id: '88888888-8888-4888-8888-888888888888', number: 'CN-0001' };
+      case 'party_statement': return { opening: 0, pageOpening: 0, closing: 1180, count: 1, rows: [{ key: bill(a, 1).id, date: '2026-06-15', type: 'Sale', ref: 'INV-0001', bill: 1180, paid: 0, balance: 1180 }] };
+      case 'platform_admin_status': return this.adminStatus[a.id] ?? 'none';
+      case 'admin_overview': return { customers: 2, trial: 1, pro: 1, expired: 0, suspended: 0, serverTime: '2026-12-10T10:00:00Z' };
+      case 'admin_customers': return { rows: this.accounts.map((x) => this.adminRow(x)), count: this.accounts.length };
+      case 'admin_customer': {
+        const x = this.accounts.find((y) => y.id === body.p_user) ?? a;
+        return { ...this.adminRow(x), lastSignInAt: null, mfaEnabled: false, businessNames: [{ name: x.company, createdAt: '2026-01-01T00:00:00Z' }], payments: [], actions: [] };
+      }
+      case 'admin_action_log': return empty;
+      case 'admin_activate_plan': return { id: '77777777-7777-4777-8777-777777777777', startsAt: '2026-12-10T10:00:00Z', expiresAt: '2028-12-10T10:00:00Z', replayed: false };
+      case 'admin_set_suspended': case 'admin_set_price': return null;
       default: return null;
     }
   }

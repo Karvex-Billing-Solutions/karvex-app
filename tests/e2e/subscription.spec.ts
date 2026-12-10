@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ALICE, BOB, MockSupabase, signIn } from './mock';
+
+const APP = 'http://127.0.0.1:4173';
+
+async function open(page: Page, api: MockSupabase, path = '') {
+  await api.install(page);
+  await page.goto(APP + path);
+  await signIn(page, ALICE);
+}
+
+test('a trial shows the time left from the server, and the plans page shows no invented prices or checkout', async ({ page }) => {
+  const api = new MockSupabase();
+  await open(page, api);
+  await expect(page.getByText(/Free trial: 2 days 5 hours left/)).toBeVisible();
+  await page.getByRole('button', { name: 'View plans' }).click();
+  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+  for (const name of ['Free Trial — 3 days', 'Pro — 2 Years', 'Pro — 3 Years']) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByText('Price to be announced')).toHaveCount(2);
+  // The same features under every plan.
+  await expect(page.getByText('Credit notes for returns')).toHaveCount(3);
+  await expect(page.getByText('Prices are not published yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /buy|checkout|pay now/i })).toHaveCount(0);
+  // The plan is read once for the session, not on every screen.
+  await page.getByRole('button', { name: 'Inventory' }).first().click();
+  await page.getByRole('button', { name: 'Dashboard' }).first().click();
+  expect(api.count('/rpc/subscription_status')).toBe(1);
+});
+
+test('configured prices are shown', async ({ page }) => {
+  const api = new MockSupabase();
+  api.prices = { pro_2y: 4999, pro_3y: 6999 };
+  await open(page, api, '/subscription');
+  await expect(page.getByText('₹4,999')).toBeVisible();
+  await expect(page.getByText('₹6,999')).toBeVisible();
+  await expect(page.getByText(/Pay by UPI or bank transfer/)).toBeVisible();
+});
+
+test('after the plan ends, records stay visible, printable and exportable, but nothing new can be started', async ({ page }) => {
+  const api = new MockSupabase();
+  api.license[ALICE.id] = 'expired';
+  await open(page, api);
+  await expect(page.getByText(/Your KARVEX plan has ended\. Your records are safe/)).toBeVisible();
+  await page.getByRole('button', { name: 'Sales', exact: true }).first().click();
+  await expect(page.getByText('INV-0001')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New Sale' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit INV-0001' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Credit note for INV-0001' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Print INV-0001' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Export|Download|Excel|PDF/ }).first()).toBeVisible();
+});
+
+test('a credit note is issued from the invoice with the quantities entered', async ({ page }) => {
+  const api = new MockSupabase();
+  await open(page, api);
+  await page.getByRole('button', { name: 'Sales', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Credit note for INV-0001' }).click();
+  await page.getByLabel(`Quantity of ${ALICE.company} Widget`).fill('2');
+  await page.getByPlaceholder('e.g. Damaged goods returned').fill('Damaged');
+  await expect(page.getByText('₹236')).toBeVisible();
+  await page.getByRole('button', { name: 'Issue Credit Note' }).click();
+  await expect(page.getByText('Credit note CN-0001 issued against INV-0001')).toBeVisible();
+  const body = api.calls.find((c) => c.path.includes('/rpc/save_credit_note'))!.body as { p: Record<string, unknown> };
+  expect(body.p).toMatchObject({ restock: true, reason: 'Damaged', lines: [{ invoice_line: 1, qty: 2, price: 100 }] });
+  expect(body.p.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test('the admin panel refuses ordinary customers and asks administrators for two-step verification', async ({ page }) => {
+  const api = new MockSupabase();
+  await open(page, api, '/admin');
+  await expect(page.getByText('This account does not have access to KARVEX administration.')).toBeVisible();
+  expect(api.count('/rpc/admin_')).toBe(0);
+});
+
+test('an administrator without a verified second step sees no customer data', async ({ page }) => {
+  const api = new MockSupabase();
+  api.adminStatus[ALICE.id] = 'mfa_required';
+  await open(page, api, '/admin');
+  await expect(page.getByText('Two-step verification required')).toBeVisible();
+  expect(api.count('/rpc/admin_')).toBe(0);
+});
+
+test('an administrator activates a plan with a payment reference after typing a confirmation', async ({ page }) => {
+  const api = new MockSupabase();
+  api.adminStatus[ALICE.id] = 'ok';
+  await open(page, api, '/admin');
+  await expect(page.getByText('Registered customers')).toBeVisible();
+  await page.getByText(BOB.email).click();
+  await page.getByLabel('Amount received (₹)').fill('6999');
+  await page.getByLabel('Payment reference (UTR / bank ref)').fill('UTR123456789');
+  await page.getByRole('combobox').filter({ hasText: 'Pro — 3 Years' }).selectOption('pro_3y');
+  await page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await page.getByLabel('Type ACTIVATE to confirm').fill('ACTIVATE');
+  await page.getByRole('button', { name: 'Activate', exact: true }).last().click();
+  await expect(page.getByText(/Activated: valid until/)).toBeVisible();
+  const body = api.calls.find((c) => c.path.includes('/rpc/admin_activate_plan'))!.body as Record<string, unknown>;
+  expect(body).toMatchObject({ p_user: BOB.id, p_plan: 'pro_3y', p_amount: 6999, p_reference: 'UTR123456789' });
+  expect(body.p_key).toMatch(/^[0-9a-f-]{36}$/);
+});

@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/lib/api';
+import { subscriptionKey, useSubscription } from '@/lib/queries';
 import type { Preferences, Role } from '@/lib/types';
 import { BusinessContext, BusinessIdsContext, defaultPreferences, initialsOf, type Business } from './session';
 
@@ -31,13 +32,25 @@ export default function BusinessProvider({ userId, email, accountName, businessI
   const company = useQuery({ queryKey: ['b', userId, businessId, 'company'], queryFn: () => api.getCompany(businessId) });
   const profile = useQuery({ queryKey: ['u', userId, 'profile'], queryFn: () => api.getProfile(userId) });
   const [preferences, setPreferences] = useState<Preferences>(() => loadPrefs(userId));
+  const subscription = useSubscription(userId, businessId);
+  const qc = useQueryClient();
+  // A save refused for the plan means what we showed is out of date: read the plan again.
+  useEffect(() => {
+    const refresh = () => { qc.invalidateQueries({ queryKey: subscriptionKey(userId, businessId) }); };
+    window.addEventListener(api.LICENSE_REFUSED_EVENT, refresh);
+    return () => window.removeEventListener(api.LICENSE_REFUSED_EVENT, refresh);
+  }, [qc, userId, businessId]);
+  // Until the plan is known (or if it cannot be read) the screens offer what the role allows; the
+  // database refuses writes without an active plan either way.
+  const bizState = subscription.data?.businessState;
+  const licensed = !bizState || bizState === 'pro' || bizState === 'trial';
 
   const value = useMemo<Business | null>(() => {
     if (!company.data || profile.isPending) return null;
     const p = profile.data ?? { name: '', phone: '', city: '' };
     const displayName = p.name || accountName || email.split('@')[0];
     return {
-      ...ids, email, role, canWrite: role !== 'accountant', isOwner: role === 'owner',
+      ...ids, email, role, canWrite: role !== 'accountant' && licensed, licensed, subscription: subscription.data, isOwner: role === 'owner',
       company: company.data, profile: p, displayName, initials: initialsOf(displayName), preferences,
       updatePreferences: (patch) => {
         const next = { ...preferences, ...patch };
@@ -45,7 +58,7 @@ export default function BusinessProvider({ userId, email, accountName, businessI
         try { localStorage.setItem(prefsKey(userId), JSON.stringify(next)); } catch { /* storage blocked */ }
       },
     };
-  }, [company.data, profile.isPending, profile.data, ids, userId, email, role, accountName, preferences]);
+  }, [company.data, profile.isPending, profile.data, ids, userId, email, role, accountName, preferences, licensed, subscription.data]);
 
   let body: ReactNode = children;
   if (!value) {

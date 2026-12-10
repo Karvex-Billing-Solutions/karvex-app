@@ -1,7 +1,8 @@
 # KARVEX
 
-GST billing for small Indian businesses: sales invoices, purchase bills, payments, expenses,
-inventory, party ledgers, profit & loss and GST summaries.
+GST billing for small Indian businesses: sales invoices, purchase bills, credit notes, payments,
+expenses, inventory, party ledgers, profit & loss and GST summaries. Sold as a 72-hour free trial and
+Pro plans (2 or 3 years) activated by a platform admin; every plan has every feature.
 
 - **Frontend:** React + TypeScript + Vite + Tailwind, data via TanStack Query. Static files only.
 - **Backend:** Supabase (Postgres, Auth, Row-Level Security). All writes go through `SECURITY DEFINER`
@@ -28,6 +29,7 @@ Use a **development or staging** Supabase project locally, never production.
 | `npm run test:db` | pgTAP tests: applies every migration to a throwaway local DB | local PostgreSQL 15+ on `127.0.0.1:54329`, `psql` on PATH |
 | `npm run test:integration` | RPCs end to end against the local DB | same as above |
 | `npm run test:e2e` | Playwright against a mocked Supabase | `npx playwright install chromium` |
+| `npm run build` | Production build + secret scan of `dist/` | `VITE_SUPABASE_*`, `VITE_APP_ENV=staging` or `production`, and `VITE_TURNSTILE_SITE_KEY` (the build refuses otherwise) |
 | `CSP_URL=http://127.0.0.1:8787 npx playwright test tests/e2e/csp.spec.ts` | CSP header check | `npx wrangler dev` serving an e2e build in `dist/` |
 
 `npm run typecheck` and `npm run lint` run in CI (`.github/workflows/ci.yml`) along with the tests.
@@ -49,4 +51,6 @@ tests/                       unit, integration and e2e tests
 - [docs/BACKUP_AND_RECOVERY.md](docs/BACKUP_AND_RECOVERY.md): backups, RTO/RPO, restore procedure
 - [docs/SECURITY.md](docs/SECURITY.md): security model and residual risks
 - [docs/CA_REVIEW.md](docs/CA_REVIEW.md): accounting and GST rules to confirm with a chartered accountant
+- [docs/OPERATIONS.md](docs/OPERATIONS.md): admin runbook (first admin, activating plans, suspension, data requests)
 - [docs/ROADMAP.md](docs/ROADMAP.md): planned features
+- [docs/legal/](docs/legal/): privacy policy and terms **templates** (not legally reviewed)

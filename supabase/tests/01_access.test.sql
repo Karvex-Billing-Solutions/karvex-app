@@ -1,6 +1,6 @@
 -- Access control: signed-out visitors, other businesses, roles, MFA, privilege escalation.
 begin;
-select plan(51);
+select plan(55);
 
 -- Two independent businesses, plus a staff member and an accountant on business A.
 create temp table ids as
@@ -122,6 +122,23 @@ select throws_ok(format($$select public.save_voucher(%L, null, tests.sale(%L, 1)
   '42501', null, 'with MFA enrolled, a password-only session cannot save bills');
 select tests.login_as(owner_a, 'aal2') from ids;
 select is((select count(*) from public.vouchers), 1::bigint, 'after the second step, records are visible again');
+
+/* ---------- whole-schema sweeps (catch anything a future migration forgets to lock down) ---------- */
+select is((select string_agg(relname, ', ') from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity),
+  null, 'every table has Row-Level Security enabled');
+select is((select string_agg(relname, ', ') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v', 'm')
+  and (has_table_privilege('anon', oid, 'select') or has_table_privilege('anon', oid, 'insert') or has_table_privilege('anon', oid, 'update')
+       or has_table_privilege('anon', oid, 'delete'))), null, 'signed-out visitors can read or write no table');
+select is((select count(*) from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')),
+  0::bigint, 'signed-out visitors can call no function');
+select is((select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef
+  and has_function_privilege('authenticated', oid, 'execute')),
+  array['adjust_stock', 'admin_action_log', 'admin_activate_plan', 'admin_customer', 'admin_customers', 'admin_overview', 'admin_set_price',
+        'admin_set_suspended', 'can_write', 'cancel_credit_note', 'cancel_expense', 'cancel_payment', 'cancel_voucher', 'create_business',
+        'is_member', 'member_role', 'mfa_satisfied', 'my_audit_business_ids', 'my_business_ids', 'my_owned_business_ids',
+        'my_writable_business_ids', 'platform_admin_status', 'save_credit_note', 'save_expense', 'save_payment', 'save_voucher',
+        'subscription_status'],
+  'signed-in users can call only the reviewed SECURITY DEFINER functions');
 
 select tests.logout();
 select * from finish();

@@ -42,11 +42,31 @@ should change. Each item says how the software behaves today. Nothing here has b
 10. **Editing a saved invoice is allowed** (the invoice number and sale/purchase type cannot change; the party
     can change only if no payments are recorded against it). Each change is recorded
     in the audit log with before/after values and the user. Is editing an issued invoice acceptable,
-    or must corrections after issue be made only through credit/debit notes (sec. 34)?
+    or must corrections after issue be made only through credit/debit notes (sec. 34)? Once a credit
+    note exists against an invoice, the invoice can no longer be edited or cancelled.
 11. **Cancelling** an invoice requires a reason. A cancelled invoice keeps its number, is excluded from
-    all totals and GST reports, and returns its stock. There are **no credit notes or debit notes** yet
-    (see ROADMAP.md). Is cancellation acceptable for invoices from an earlier month or an already-filed
-    return period, or should those be blocked?
+    all totals and GST reports, and returns its stock. Is cancellation acceptable for invoices from an
+    earlier month or an already-filed return period, or should those be blocked?
+11a. **Credit notes (sales only)** are issued against one original sales invoice, which is kept unchanged.
+    Please confirm each rule:
+    - Own series `CN-0001` per financial year, never reused; a reason is required; date between the
+      invoice date and today. No time limit is applied (sec. 34 limits the period in which the tax can be
+      reduced; the app does not enforce it).
+    - Each line refers to an invoice line: quantity and rate may be lower, never higher, and the total
+      credited taxable value of a line cannot exceed the invoiced taxable value. The invoice's discount,
+      GST rate, place of supply (CGST+SGST or IGST) and party are reused; rounding follows the invoice rules.
+    - *Goods returned* adds the quantity back to stock and reduces cost of goods sold at the line's original
+      cost. Without it (price correction) stock and COGS are unchanged.
+    - Revenue, output GST and sales totals are reduced **in the period of the credit note date**, not the
+      invoice date. The GST summary shows sales net of credit notes; it does not list them separately as
+      GSTR-1 needs.
+    - The invoice's balance becomes total − credited − paid. If the invoice was already paid, the excess
+      stays as a credit on the party's ledger; there is no refund voucher.
+    - A fully credited invoice shows status *Paid* (nothing left to collect). Is a different label needed?
+    - A credit note can be cancelled (with a reason): it keeps its number and its effects are reversed.
+    - **Not built:** debit notes, purchase returns, credit notes not linked to an invoice, refunds.
+    - The printed credit note shows the title CREDIT NOTE, its number and date, the original invoice
+      number and date, and the reason. Does it meet Rule 53 (CGST Rules) as is?
 
 ## D. Reports
 
@@ -71,6 +91,10 @@ should change. Each item says how the software behaves today. Nothing here has b
     party (positive = they owe us / we owe them, by party type).
 
 ## F. Other
+
+17a. **KARVEX's own subscription payments** are kept in KARVEX's admin tables, never in any customer's
+    books. Whether KARVEX's own invoices to customers need GST (and from what turnover) is a question
+    for KARVEX's own accountant; no tax is added to plan prices in the app.
 
 18. **Financial year and dates** use Indian Standard Time.
 19. **Retention:** records (including cancelled ones and the audit log) are never deleted by the app.

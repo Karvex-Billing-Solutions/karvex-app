@@ -40,3 +40,13 @@ export function usePage(filterKey: string): [number, (page: number) => void] {
   const page = state.key === filterKey ? state.page : 0;
   return [page, (p: number) => setState({ key: filterKey, page: p })];
 }
+
+/** The current time, refreshed every `everyMs` (for "time left" labels). */
+export function useNow(everyMs = 60_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
+}

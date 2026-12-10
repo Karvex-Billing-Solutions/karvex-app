@@ -16,6 +16,11 @@ function checkEnv(env: Record<string, string>): void {
       problems.push('VITE_SUPABASE_PUBLISHABLE_KEY is the service_role key; use the anon/publishable key');
     }
   } catch { /* not a JWT */ }
+  // Deployed builds say where they go, and always have the sign-in CAPTCHA: Turnstile must never be
+  // switched off by a missing variable.
+  const appEnv = env.VITE_APP_ENV ?? '';
+  if (appEnv !== 'staging' && appEnv !== 'production') problems.push('VITE_APP_ENV must be "staging" or "production"');
+  if (!(env.VITE_TURNSTILE_SITE_KEY ?? '').trim()) problems.push('VITE_TURNSTILE_SITE_KEY is missing (sign-in CAPTCHA)');
   for (const k of Object.keys(env)) {
     if (k.startsWith('VITE_') && /SECRET|SERVICE_ROLE|PRIVATE|PASSWORD/i.test(k)) problems.push(`${k} looks like a secret; VITE_ variables are public`);
   }

@@ -62,6 +62,8 @@ export type PartyForm = Omit<Party, 'id' | 'updatedAt'>;
 
 export interface PartyWithBalance extends Party {
   billed: number;
+  /** Active credit notes issued to this customer. */
+  credited?: number;
   paid: number;
   /** Positive: customer owes us / we owe the supplier. Negative: advance. */
   balance: number;
@@ -86,6 +88,8 @@ export interface SaleLine {
 export interface BillRow {
   id: string;
   kind: VoucherKind;
+  /** Total of active credit notes against this invoice (sales only). */
+  credited?: number;
   number: string;
   partyId: string;
   partyName: string;

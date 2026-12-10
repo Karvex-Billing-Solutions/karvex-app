@@ -4,14 +4,21 @@
 create schema tests;
 grant usage on schema tests to anon, authenticated;
 
+-- A user who has confirmed their email address (as every user who can sign in has, in production).
 create function tests.create_user(p_email text) returns uuid language sql as $$
+  insert into auth.users (email, email_confirmed_at) values (p_email, now()) returning id
+$$;
+
+create function tests.create_unverified_user(p_email text) returns uuid language sql as $$
   insert into auth.users (email) values (p_email) returning id
 $$;
 
 -- Acts as a signed-in user for the rest of the transaction, like a PostgREST request would.
+-- Each call is a new request: the per-transaction licence check is not carried over from the previous one.
 create function tests.login_as(p_user uuid, p_aal text default 'aal1') returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
+  perform set_config('karvex.licensed', '', true);
   perform set_config('request.jwt.claims',
     json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal)::text, true);
   perform set_config('role', 'authenticated', true);
@@ -27,6 +34,7 @@ end $$;
 create function tests.logout() returns void language plpgsql as $$
 begin
   perform set_config('role', 'postgres', true);
+  perform set_config('karvex.licensed', '', true);
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
