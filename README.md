@@ -15,8 +15,17 @@ Pro plans (2 or 3 years) activated by a platform admin; every plan has every fea
 
 ```sh
 npm ci
-cp .env.example .env.local      # fill in a Supabase project URL and its publishable key
 npm run dev
+```
+
+Before `npm run dev`, create `.env.local` (git ignores it) with:
+
+```sh
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...   # never a secret or service_role key
+VITE_TURNSTILE_SITE_KEY=                           # required for staging and production builds
+VITE_SENTRY_DSN=                                   # optional
+VITE_APP_ENV=development
 ```
 
 Use a **development or staging** Supabase project locally, never production.

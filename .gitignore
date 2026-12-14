@@ -21,6 +21,10 @@ dist-ssr
 *.sln
 *.sw?
 .env
+.env.*
+# fake values used only by the browser tests
+!tests/e2e/env/.env.e2e
+!tests/e2e/env/.env.e2e-noconfig
 
 *.tsbuildinfo
 
