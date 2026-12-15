@@ -53,6 +53,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const [newItem, setNewItem] = useState<ItemForm | null>(null);
   /** The bill line the new item replaces; null adds a new line. */
   const [newItemLine, setNewItemLine] = useState<number | null>(null);
+  const [newQty, setNewQty] = useState(1);
   const NEW_ITEM = '__new__';
   const blankItem = (): ItemForm => ({ name: '', sku: '', hsn: '', unit: 'Nos', purchasePrice: 0, salePrice: 0, gstRate: 5, stock: 0, reorderLevel: 0 });
   const eligibleParties = (partiesQ.data ?? []).filter((p) => p.type === partyType);
@@ -141,7 +142,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
     const first = items[0];
     if (!first) {
       if (itemsQ.isPending) { notify('Items are still loading', 'error'); return; }
-      if (!isSale) { setNewItemLine(null); setNewItem(blankItem()); return; }
+      if (!isSale) { setNewItemLine(null); setNewQty(1); setNewItem(blankItem()); return; }
       notify('Add items in Inventory first', 'error'); return;
     }
     setLines([...lines, newLine(first.id)!]);
@@ -152,20 +153,20 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const addNewItem = () => run(async () => {
     if (!newItem) return;
     const form = { ...newItem, name: newItem.name.trim(), hsn: newItem.hsn.trim(), unit: newItem.unit.trim() || 'Nos' };
-    const problem = itemError(form, { isNew: true });
+    const problem = itemError(form, { isNew: true }) || (!(newQty > 0) ? 'Enter the quantity' : '');
     if (problem) { notify(problem, 'error'); return; }
     if (items.some((i) => i.name.trim().toLowerCase() === form.name.toLowerCase())) { notify('An item with this name already exists. Pick it from the list.', 'error'); return; }
     try {
       const id = await saveItem.mutateAsync(form);
-      const line: SaleLine = { itemId: id, name: form.name, hsn: form.hsn, unit: form.unit, qty: 1, price: form.purchasePrice, gstRate: form.gstRate, discount: 0, cost: 0 };
-      setLines((ls) => newItemLine !== null && ls[newItemLine] ? ls.map((l, i) => (i === newItemLine ? { ...line, qty: l.qty || 1 } : l)) : [...ls, line]);
+      const line: SaleLine = { itemId: id, name: form.name, hsn: form.hsn, unit: form.unit, qty: newQty, price: form.purchasePrice, gstRate: form.gstRate, discount: 0, cost: 0 };
+      setLines((ls) => newItemLine !== null && ls[newItemLine] ? ls.map((l, i) => (i === newItemLine ? line : l)) : [...ls, line]);
       setNewItem(null);
       notify(`${form.name} added to Inventory`, 'success');
     } catch (e) { notify(api.friendlyError(e).message, 'error'); }
   });
   const removeLine = (idx: number) => setLines(lines.filter((_, i) => i !== idx));
   const onItemChange = (idx: number, itemId: string) => {
-    if (itemId === NEW_ITEM) { setNewItemLine(idx); setNewItem(blankItem()); return; }
+    if (itemId === NEW_ITEM) { setNewItemLine(idx); setNewQty(lines[idx]?.qty || 1); setNewItem(blankItem()); return; }
     const l = newLine(itemId);
     if (l) updateLine(idx, { ...l, qty: lines[idx].qty });
   };
@@ -516,20 +517,22 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           <div className="mt-3 rounded-xl border border-slate-200 p-3">
             <p className="text-sm font-medium text-slate-800 mb-2">New item</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <Field label="Item name" required><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
-              <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={newItem.hsn} placeholder="e.g. 0302" onChange={(e) => setNewItem({ ...newItem, hsn: e.target.value })} /></Field>
+              <Field label="Item name" required className="col-span-2 sm:col-span-1"><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
               <Field label="Unit"><input className={inputClass} maxLength={20} value={newItem.unit} placeholder="Box, Kg, Nos" onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} /></Field>
+              <Field label="Qty" required><input type="number" min={0} step="any" className={inputClass} value={newQty || ''} placeholder="0" onChange={(e) => setNewQty(+e.target.value)} /></Field>
               <Field label="Purchase price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.purchasePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, purchasePrice: +e.target.value })} /></Field>
-              <Field label="Sale price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.salePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, salePrice: +e.target.value })} /></Field>
               <Field label="GST %">
                 <select className={inputClass} value={newItem.gstRate} onChange={(e) => setNewItem({ ...newItem, gstRate: +e.target.value })}>
                   {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
                 </select>
               </Field>
+              <div>
+                <p className="field-label">Amount</p>
+                <p className="py-2 font-medium text-slate-800">{formatINR(lineAmounts({ qty: newQty || 0, price: newItem.purchasePrice || 0, gstRate: newItem.gstRate, discount: 0 }).amount)}</p>
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500 mt-2">Saved to Inventory with 0 stock. Saving this bill adds the purchased quantity.</p>
             <div className="mt-3 flex gap-2">
-              <button onClick={addNewItem} disabled={busy} className="btn-primary">Add to bill</button>
+              <button onClick={addNewItem} disabled={busy} className="btn-primary">Add item</button>
               <button onClick={() => setNewItem(null)} className="btn-secondary">Cancel</button>
             </div>
           </div>
@@ -539,6 +542,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           <Plus className="h-4 w-4" /> Add item
         </button>
 
+        {isSale && (<>
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
           <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">Taxable</p><p className="font-semibold text-slate-800">{formatINR(totals.taxable)}</p>
             {totals.discount > 0 && <p className="text-[11px] text-slate-500">after {formatINR(totals.discount)} discount</p>}</div>
@@ -554,6 +558,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           {pos ? `Place of supply: ${stateName(pos)}. ` : ''}{interState ? 'Different state, so IGST applies.' : company.state ? 'Same state, so CGST and SGST apply.' : ''}
           {' '}The server recalculates and stores these amounts when you save.
         </p>
+        </>)}
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Field label={`Amount ${paidLabel.toLowerCase()} now`}>
