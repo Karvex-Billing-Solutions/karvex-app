@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Plus, Pencil, Ban, Search, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { PAY_MODES, type Payment, type PayMode } from '@/lib/types';
 import { formatINR, fmtDay, todayISO } from '@/lib/format';
 import Modal from '@/components/Modal';
@@ -102,10 +102,10 @@ export default function Payments({ kind }: PaymentsProps) {
 
   const remove = async (p: Payment) => {
     const reason = await ask({
-      title: `Cancel ${label.toLowerCase()}?`,
-      message: `${formatINR(p.amount)} ${isIn ? 'from' : 'to'} ${p.partyName} will be marked cancelled and their balance will go back up. The entry stays in the audit trail.`,
-      confirmLabel: 'Cancel payment',
-      inputLabel: 'Reason for cancelling',
+      title: `Delete ${label.toLowerCase()}?`,
+      message: `${formatINR(p.amount)} ${isIn ? 'from' : 'to'} ${p.partyName} will be removed from the list and their balance will go back up. A record is kept for your accountant.`,
+      confirmLabel: 'Delete',
+      inputLabel: 'Reason for deleting',
       placeholder: 'e.g. Entered twice',
       required: true,
     });
@@ -113,7 +113,7 @@ export default function Payments({ kind }: PaymentsProps) {
     await run(async () => {
       try {
         await cancelPayment.mutateAsync({ id: p.id, reason });
-        notify(`${label} cancelled`, 'info');
+        notify(`${label} deleted`, 'info');
       } catch (e) {
         notify(api.friendlyError(e).message, 'error');
       }
@@ -196,7 +196,7 @@ export default function Payments({ kind }: PaymentsProps) {
                     {canWrite && (
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => openEdit(p)} title="Edit" aria-label="Edit payment" className="icon-btn"><Pencil className="h-4 w-4" /></button>
-                        <button onClick={() => remove(p)} disabled={busy} title="Cancel" aria-label="Cancel payment" className="icon-btn icon-btn-danger"><Ban className="h-4 w-4" /></button>
+                        <button onClick={() => remove(p)} disabled={busy} title="Delete" aria-label="Delete payment" className="icon-btn icon-btn-danger"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     )}
                   </td>

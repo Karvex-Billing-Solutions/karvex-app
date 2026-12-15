@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { PAY_MODES, type Expense, type PayMode } from '@/lib/types';
 import { formatINR, fmtShort, todayISO } from '@/lib/format';
-import { Plus, Pencil, Ban } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
@@ -54,15 +54,15 @@ export default function Expenses() {
 
   const remove = async (e: Expense) => {
     const reason = await ask({
-      title: 'Cancel expense?',
-      message: `"${e.description}" (${formatINR(e.amount)}) will be marked cancelled and left out of totals. It stays in the audit trail.`,
-      confirmLabel: 'Cancel expense', inputLabel: 'Reason for cancelling', placeholder: 'e.g. Entered twice', required: true,
+      title: 'Delete expense?',
+      message: `"${e.description}" (${formatINR(e.amount)}) will be removed from the list and totals. A record is kept for your accountant.`,
+      confirmLabel: 'Delete', inputLabel: 'Reason for deleting', placeholder: 'e.g. Entered twice', required: true,
     });
     if (reason === null) return;
     await run(async () => {
       try {
         await cancelExpense.mutateAsync({ id: e.id, reason });
-        notify('Expense cancelled', 'info');
+        notify('Expense deleted', 'info');
       } catch (err) {
         notify(api.friendlyError(err).message, 'error');
       }
@@ -154,7 +154,7 @@ export default function Expenses() {
                     {canWrite && (
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => openEdit(e)} aria-label="Edit expense" className="icon-btn"><Pencil className="h-4 w-4" /></button>
-                        <button onClick={() => remove(e)} disabled={busy} aria-label="Cancel expense" title="Cancel" className="icon-btn icon-btn-danger"><Ban className="h-4 w-4" /></button>
+                        <button onClick={() => remove(e)} disabled={busy} aria-label="Delete expense" title="Delete" className="icon-btn icon-btn-danger"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     )}
                   </td>
