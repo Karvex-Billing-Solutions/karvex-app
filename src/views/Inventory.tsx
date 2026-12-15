@@ -66,7 +66,7 @@ export default function Inventory() {
   });
 
   const remove = async (it: Item) => {
-    const ok = await confirm({ title: 'Delete item?', message: `"${it.name}" will be deleted. Deleted bills keep its name. An item on a bill that is not deleted cannot be deleted.`, confirmLabel: 'Delete' });
+    const ok = await confirm({ title: 'Delete item?', message: `"${it.name}" will be deleted. Only items with 0 stock that are not on any active bill can be deleted. Deleted bills keep its name.`, confirmLabel: 'Delete' });
     if (!ok) return;
     await run(async () => {
       try {
