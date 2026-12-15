@@ -18,5 +18,9 @@ export default defineConfig({
       command: 'npx vite preview --mode e2e-noconfig --outDir dist-e2e-noconfig --port 4174 --strictPort --host 127.0.0.1',
       url: 'http://127.0.0.1:4174', reuseExistingServer: false, timeout: 180_000,
     },
+    {
+      command: 'npx vite preview --mode e2e-shop --outDir dist-e2e-shop --port 4175 --strictPort --host 127.0.0.1',
+      url: 'http://127.0.0.1:4175', reuseExistingServer: false, timeout: 180_000,
+    },
   ],
 });

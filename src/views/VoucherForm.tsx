@@ -22,11 +22,13 @@ import { useToast } from '@/components/toast-context';
 import { useConfirm } from '@/components/confirm-context';
 import ExportButtons from '@/components/ExportButtons';
 import { fmtDate, type ExportDoc } from '@/lib/exporter';
+import { IS_SHOP } from '@/lib/config';
 
 interface VoucherFormProps {
   kind: 'Sale' | 'Purchase';
 }
 
+const WALK_IN = 'Walk-in Customer';
 /** A cancelled bill is shown to users as deleted; it stays on record for GST. */
 const statusLabel = (s: string) => (s === 'Cancelled' ? 'Deleted' : s);
 const PAGE = 50;
@@ -42,6 +44,8 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const { confirm, ask } = useConfirm();
   const [busy, run] = useBusy();
   const isSale = kind === 'Sale';
+  // KARVEX Shop bills: no GST, paid in full at the counter, customer optional (walk-in).
+  const shop = IS_SHOP && isSale;
   const partyType = isSale ? 'Customer' : 'Supplier';
   const numberLabel = isSale ? 'Invoice Number' : 'Bill Number';
   const paidLabel = isSale ? 'Received' : 'Paid';
@@ -137,7 +141,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const newLine = (itemId: string): SaleLine | null => {
     const it = items.find((i) => i.id === itemId);
     if (!it) return null;
-    return { itemId: it.id, name: it.name, hsn: it.hsn, unit: it.unit, qty: 1, price: isSale ? it.salePrice : it.purchasePrice, gstRate: it.gstRate, discount: 0, cost: 0 };
+    return { itemId: it.id, name: it.name, hsn: it.hsn, unit: it.unit, qty: 1, price: isSale ? it.salePrice : it.purchasePrice, gstRate: shop ? 0 : it.gstRate, discount: 0, cost: 0 };
   };
 
   const addLine = () => {
@@ -204,17 +208,19 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   };
 
   const submit = () => run(async () => {
-    const bad = billError({ kind, partyName, date, dueDate, lineCount: lines.length, vehicleNumber: vehicleNo, notes, boxes, paidNow })
+    const party = shop && !partyName.trim() ? WALK_IN : partyName;
+    const paid = shop ? Math.max(round2(totals.total - otherPaid), 0) : paidNow;
+    const bad = billError({ kind, partyName: party, date, dueDate, lineCount: lines.length, vehicleNumber: vehicleNo, notes, boxes, paidNow: paid })
       || lines.map((l) => lineError(l)).find(Boolean);
     if (bad) { notify(bad, 'error'); return; }
     try {
       const res = await saveBill.mutateAsync({
         id: editing?.id,
         key: saveKey.current,
-        input: { number, kind, partyName, date, dueDate, placeOfSupply: pos, vehicleNumber: vehicleNo, boxes, notes, lines, paidNow, payMode },
+        input: { number, kind, partyName: party, date, dueDate, placeOfSupply: pos, vehicleNumber: vehicleNo, boxes, notes, lines: shop ? lines.map((l) => ({ ...l, gstRate: 0 })) : lines, paidNow: paid, payMode },
       });
       if (!editing) clearDraft(userId, businessId, draftName);
-      notify(editing ? `${res.number} updated` : `${kind} ${res.number} saved`);
+      notify(editing ? `${res.number} updated` : `${shop ? 'Bill' : kind} ${res.number} saved`);
       close();
     } catch (e) {
       // Same key on retry unless the server rejected the content, so a lost reply is never saved twice.
@@ -283,20 +289,22 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const exportDoc = async (): Promise<ExportDoc> => {
     const all = await api.listAllBills(businessId, { kind, search, status: statusFilter });
     return {
-      title: isSale ? 'Sales' : 'Purchases',
+      title: shop ? 'Bills' : isSale ? 'Sales' : 'Purchases',
       subtitle: [search && `Search "${search}"`, statusFilter !== 'All' && `Status: ${statusLabel(statusFilter)}`].filter(Boolean).join(' · ') || undefined,
       filename: isSale ? 'sales' : 'purchases',
       tables: [{
         name: isSale ? 'Sales' : 'Purchases',
-        columns: [
+        columns: shop ? [
+          { header: 'Bill No.' }, { header: 'Customer' }, { header: 'Date' }, { header: 'Total', kind: 'money' }, { header: 'Status' },
+        ] : [
           { header: numberLabel }, { header: partyType }, { header: 'Date' }, { header: 'Due' }, { header: 'Vehicle No.' },
           { header: 'Boxes', kind: 'num' }, { header: 'Taxable', kind: 'money' }, { header: 'GST', kind: 'money' },
           { header: 'Total', kind: 'money' }, { header: paidLabel, kind: 'money' }, { header: 'Balance', kind: 'money' }, { header: 'Status' },
         ],
-        rows: all.map((v) => [v.number, v.partyName, fmtDate(v.date), v.dueDate ? fmtDate(v.dueDate) : '', v.vehicleNumber, v.boxes || 0,
-          v.taxable, v.gst, v.total, v.paid, v.balance, v.status]),
+        rows: all.map((v) => (shop ? [v.number, v.partyName, fmtDate(v.date), v.total, statusLabel(v.status)] : [v.number, v.partyName, fmtDate(v.date), v.dueDate ? fmtDate(v.dueDate) : '', v.vehicleNumber, v.boxes || 0,
+          v.taxable, v.gst, v.total, v.paid, v.balance, v.status])),
         // Totals from the server cover active bills only; cancelled bills are listed but not counted.
-        footer: ['Total (excluding cancelled)', '', '', '', '', t.boxes, t.taxable, t.gst, t.total, t.paid, t.due, ''],
+        footer: shop ? ['Total (excluding deleted)', '', '', t.total, ''] : ['Total (excluding cancelled)', '', '', '', '', t.boxes, t.taxable, t.gst, t.total, t.paid, t.due, ''],
       }],
     };
   };
@@ -341,7 +349,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
             <ExportButtons build={exportDoc} />
             {canWrite && (
               <button onClick={openNew} className="btn btn-primary">
-                <Plus className="h-4 w-4" /> New {isSale ? 'Sale' : 'Purchase'}
+                <Plus className="h-4 w-4" /> New {shop ? 'Bill' : isSale ? 'Sale' : 'Purchase'}
               </button>
             )}
           </div>
@@ -351,11 +359,11 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           <table className="data-table">
             <thead>
               <tr>
-                <th>{isSale ? 'Invoice No.' : 'Bill No.'}</th>
+                <th>{isSale && !shop ? 'Invoice No.' : 'Bill No.'}</th>
                 <th>{partyType}</th>
                 <th>Date</th>
-                <th>Vehicle No.</th>
-                <th className="text-right">Boxes</th>
+                {!shop && <th>Vehicle No.</th>}
+                {!shop && <th className="text-right">Boxes</th>}
                 <th className="text-right">Total</th>
                 <th className="text-right">Balance</th>
                 <th>Status</th>
@@ -363,9 +371,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               </tr>
             </thead>
             <tbody>
-              {billsQ.isPending && <tr><td colSpan={9} className="empty-state">Loading…</td></tr>}
+              {billsQ.isPending && <tr><td colSpan={shop ? 7 : 9} className="empty-state">Loading…</td></tr>}
               {data && rows.length === 0 && (
-                <tr><td colSpan={9} className="empty-state">
+                <tr><td colSpan={shop ? 7 : 9} className="empty-state">
                   {data.any ? 'No bills match your search.' : `No ${isSale ? 'sales' : 'purchases'} yet.${canWrite ? ` Click "New ${isSale ? 'Sale' : 'Purchase'}" to begin.` : ''}`}
                 </td></tr>
               )}
@@ -376,8 +384,8 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                     <td className={`text-slate-800 whitespace-nowrap ${active ? '' : 'line-through'}`}>{v.number}</td>
                     <td className="text-slate-600">{v.partyName}</td>
                     <td className="text-slate-500 whitespace-nowrap">{fmtShort(v.date)}</td>
-                    <td className="text-slate-600 whitespace-nowrap">{v.vehicleNumber || '—'}</td>
-                    <td className="text-right text-slate-600">{v.boxes || '—'}</td>
+                    {!shop && <td className="text-slate-600 whitespace-nowrap">{v.vehicleNumber || '—'}</td>}
+                    {!shop && <td className="text-right text-slate-600">{v.boxes || '—'}</td>}
                     <td className="text-right font-semibold text-slate-900">{formatINR(v.total)}</td>
                     <td className="text-right text-slate-700">{active && v.balance > 0 ? formatINR(v.balance) : '—'}</td>
                     <td><span className={`pill ${statusStyles[v.status]}`} title={v.cancelReason || undefined}>{statusLabel(v.status)}</span></td>
@@ -387,7 +395,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                         {canWrite && active && v.balance > 0 && (
                           <button onClick={() => openPay(v)} title={isSale ? 'Receive payment' : 'Make payment'} aria-label={`Record payment for ${v.number}`} className="icon-btn"><IndianRupee className="h-4 w-4" /></button>
                         )}
-                        {canWrite && active && isSale && (
+                        {canWrite && active && isSale && !shop && (
                           <button onClick={() => setCreditFor(v)} disabled={busy} title="Credit note (return or price reduction)" aria-label={`Credit note for ${v.number}`} className="icon-btn"><Undo2 className="h-4 w-4" /></button>
                         )}
                         {/* An invoice with a credit note stays as issued (the database refuses changes). */}
@@ -408,13 +416,13 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
         <Pager page={page} size={PAGE} count={data?.count ?? 0} onPage={setPage} loading={billsQ.isFetching} />
       </div>
 
-      {isSale && <CreditNotesCard />}
-      {isSale && <CreditNoteModal key={creditFor?.id ?? ''} bill={creditFor} onClose={() => setCreditFor(null)} />}
+      {isSale && !shop && <CreditNotesCard />}
+      {isSale && !shop && <CreditNoteModal key={creditFor?.id ?? ''} bill={creditFor} onClose={() => setCreditFor(null)} />}
 
       <Modal
         open={open}
-        title={editing ? `Edit ${editing.number}` : `New ${kind}`}
-        subtitle={editing ? 'Stock is adjusted for the difference from the saved bill.' : 'Totals, GST and stock update automatically.'}
+        title={editing ? `Edit ${editing.number}` : `New ${shop ? 'Bill' : kind}`}
+        subtitle={editing ? 'Stock is adjusted for the difference from the saved bill.' : shop ? 'The total and stock update automatically.' : 'Totals, GST and stock update automatically.'}
         size="lg"
         onClose={close}
         footer={
@@ -424,7 +432,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               <button onClick={async () => {
                 if (editing || (!partyName && lines.length === 0) || await confirm({ title: 'Discard this bill?', message: 'What you entered will be lost.', confirmLabel: 'Discard' })) discard();
               }} className="btn btn-secondary">Cancel</button>
-              <button onClick={submit} disabled={busy} className="btn btn-primary disabled:opacity-60">{busy ? 'Saving…' : `${editing ? 'Update' : 'Save'} ${kind}`}</button>
+              <button onClick={submit} disabled={busy} className="btn btn-primary disabled:opacity-60">{busy ? 'Saving…' : `${editing ? 'Update' : 'Save'} ${shop ? 'Bill' : kind}`}</button>
             </div>
           </div>
         }
@@ -441,13 +449,14 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               onChange={(e) => setNumber(e.target.value)}
             />
           </Field>
-          <Field required label={partyType}>
-            <input className={inputClass} maxLength={200} list={`party-names-${kind}`} value={partyName} placeholder={`Type or pick a ${partyType.toLowerCase()}`} onChange={(e) => onPartyChange(e.target.value)} />
+          <Field required={!shop} label={shop ? 'Customer (optional)' : partyType}>
+            <input className={inputClass} maxLength={200} list={`party-names-${kind}`} value={partyName} placeholder={shop ? WALK_IN : `Type or pick a ${partyType.toLowerCase()}`} onChange={(e) => onPartyChange(e.target.value)} />
             <datalist id={`party-names-${kind}`}>
               {eligibleParties.map((p) => <option key={p.id} value={p.name} />)}
             </datalist>
           </Field>
           <Field required label="Date"><input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          {!shop && (<>
           <Field label="Due Date (optional)"><input type="date" className={inputClass} value={dueDate} min={date} onChange={(e) => setDueDate(e.target.value)} /></Field>
           <Field label="Place of Supply">
             <select className={inputClass} value={pos} onChange={(e) => setPos(e.target.value)}>
@@ -457,10 +466,11 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           </Field>
           <Field label="Vehicle Number"><input className={`${inputClass} uppercase`} maxLength={20} placeholder="e.g. KA 20 AB 1234" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} /></Field>
           <Field label="No. of Boxes"><input type="number" min={0} className={inputClass} value={boxes || ''} placeholder="0" onChange={(e) => setBoxes(+e.target.value)} /></Field>
-          <Field label="Notes" className="sm:col-span-2"><input className={inputClass} maxLength={500} value={notes} placeholder="Optional" onChange={(e) => setNotes(e.target.value)} /></Field>
+          </>)}
+          <Field label="Notes" className={shop ? '' : 'sm:col-span-2'}><input className={inputClass} maxLength={500} value={notes} placeholder="Optional" onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
 
-        {!company.state && (
+        {!company.state && !shop && (
           <p className="mb-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
             Set your company's state in Settings so the app can choose CGST + SGST or IGST correctly.
           </p>
@@ -474,7 +484,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                 <th className="px-3 py-2 font-medium text-right">Qty</th>
                 <th className="px-3 py-2 font-medium text-right">Price</th>
                 <th className="px-3 py-2 font-medium text-right">Disc%</th>
-                <th className="px-3 py-2 font-medium text-right">GST%</th>
+                {!shop && <th className="px-3 py-2 font-medium text-right">GST%</th>}
                 <th className="px-3 py-2 font-medium text-right">Amount</th>
                 <th className="px-3 py-2"></th>
               </tr>
@@ -500,17 +510,17 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                     <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} step="any" className={inputClass} value={l.qty || ''} placeholder="0" onChange={(e) => updateLine(idx, { qty: +e.target.value })} /></td>
                     <td className="px-3 py-2 w-28 min-w-[6rem]"><input type="number" min={0} step="0.01" className={inputClass} value={l.price || ''} placeholder="0" onChange={(e) => updateLine(idx, { price: +e.target.value })} /></td>
                     <td className="px-3 py-2 w-24 min-w-[5rem]"><input type="number" min={0} max={100} className={inputClass} value={l.discount || ''} placeholder="0" onChange={(e) => updateLine(idx, { discount: +e.target.value })} /></td>
-                    <td className="px-3 py-2 w-28 min-w-[6rem]">
+                    {!shop && <td className="px-3 py-2 w-28 min-w-[6rem]">
                       <select className={inputClass} value={l.gstRate} onChange={(e) => updateLine(idx, { gstRate: +e.target.value })}>
                         {[...new Set([...GST_RATES, l.gstRate])].sort((x, y) => x - y).map((r) => <option key={r} value={r}>{r}%</option>)}
                       </select>
-                    </td>
+                    </td>}
                     <td className="px-3 py-2 text-right font-medium text-slate-800 whitespace-nowrap">{formatINR(a.amount)}</td>
                     <td className="px-3 py-2"><button onClick={() => removeLine(idx)} aria-label="Remove item" className="icon-btn icon-btn-danger"><Trash2 className="h-4 w-4" /></button></td>
                   </tr>
                 );
               })}
-              {lines.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">No items added yet.</td></tr>}
+              {lines.length === 0 && <tr><td colSpan={shop ? 6 : 7} className="px-3 py-6 text-center text-slate-500">No items added yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -544,6 +554,15 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
         </button>}
 
 
+        {shop ? (
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <Field label="Paid by">
+              <select className={inputClass} value={payMode} onChange={(e) => setPayMode(e.target.value as PayMode)}>
+                {(['Cash', 'UPI'] as PayMode[]).concat(PAY_MODES.filter((m) => m !== 'Cash' && m !== 'UPI')).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
+          </div>
+        ) : (
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Field label={`Amount ${paidLabel.toLowerCase()} now`}>
             <div className="flex gap-2">
@@ -561,6 +580,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
             <p className={`font-semibold ${balanceAfter < 0 ? 'text-red-700' : 'text-slate-800'}`}>{formatINR(balanceAfter)}</p>
           </div>
         </div>
+        )}
       </Modal>
 
       <Modal

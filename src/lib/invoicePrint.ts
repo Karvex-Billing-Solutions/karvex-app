@@ -4,6 +4,7 @@ import type { BillDetail, Company, Party } from './types';
 import { printDocument } from './exporter';
 import { formatAmount, fmtDay, round2 } from './format';
 import { amountInWords, stateName } from './gst';
+import { IS_SHOP } from './config';
 import { lineAmounts } from './voucher';
 
 type Voucher = BillDetail;
@@ -43,25 +44,27 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
   const bill = v.status === 'Cancelled' || credit ? undefined : { paid: v.paid, balance: v.balance };
   const cancelled = v.recordStatus === 'Cancelled';
   const isSale = v.kind === 'Sale' && !credit;
-  const title = credit ? 'CREDIT NOTE' : isSale ? (company.gstin ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
-  const numberLabel = credit ? 'Credit Note No.' : isSale ? 'Invoice No.' : 'Supplier Bill No.';
-  const partyLabel = credit ? 'Customer' : isSale ? 'Bill To' : 'Supplier';
+  // KARVEX Shop: a plain bill, no GST anywhere.
+  const plain = IS_SHOP && isSale;
+  const title = credit ? 'CREDIT NOTE' : plain ? 'BILL' : isSale ? (company.gstin ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
+  const numberLabel = credit ? 'Credit Note No.' : plain ? 'Bill No.' : isSale ? 'Invoice No.' : 'Supplier Bill No.';
+  const partyLabel = credit ? 'Customer' : plain ? 'Customer' : isSale ? 'Bill To' : 'Supplier';
 
   // Every line is escaped here, so it can be inserted as HTML below.
   const companyLines = [
     esc(company.address),
     esc([company.city, company.pincode].filter(Boolean).join(' - ')),
-    company.state ? esc(`State: ${stateLabel(company.state)}`) : '',
+    company.state && !plain ? esc(`State: ${stateLabel(company.state)}`) : '',
     esc([company.phone && `Phone: ${company.phone}`, company.email && `Email: ${company.email}`].filter(Boolean).join(' · ')),
-    company.gstin ? `<b>GSTIN: ${esc(company.gstin)}</b>` : '',
+    company.gstin && !plain ? `<b>GSTIN: ${esc(company.gstin)}</b>` : '',
   ].filter(Boolean);
 
   const partyLines = [
     esc(party?.address ?? ''),
     esc(party?.city ?? ''),
-    party?.state ? esc(`State: ${stateLabel(party.state)}`) : '',
+    party?.state && !plain ? esc(`State: ${stateLabel(party.state)}`) : '',
     party?.phone ? esc(`Phone: ${party.phone}`) : '',
-    party?.gstin ? `<b>GSTIN: ${esc(party.gstin)}</b>` : '',
+    party?.gstin && !plain ? `<b>GSTIN: ${esc(party.gstin)}</b>` : '',
   ].filter(Boolean);
 
   const meta: [string, string][] = [
@@ -70,13 +73,20 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
     ...(credit ? [['Against Invoice', `${credit.invoiceNumber} dated ${fmtDay(credit.invoiceDate)}`] as [string, string],
       ['Reason', credit.reason] as [string, string]] : []),
     ...(v.dueDate ? [['Due Date', fmtDay(v.dueDate)] as [string, string]] : []),
-    ...(v.placeOfSupply ? [['Place of Supply', stateLabel(v.placeOfSupply)] as [string, string]] : []),
+    ...(v.placeOfSupply && !plain ? [['Place of Supply', stateLabel(v.placeOfSupply)] as [string, string]] : []),
     ...(v.vehicleNumber ? [['Vehicle No.', v.vehicleNumber] as [string, string]] : []),
     ...(v.boxes ? [['No. of Boxes', String(v.boxes)] as [string, string]] : []),
   ];
 
   const rows = v.lines.map((l, i) => {
     const a = amountsOf(l);
+    if (plain) {
+      return `<tr>
+      <td>${i + 1}</td><td>${esc(l.name)}</td>
+      <td class="r">${esc(l.qty)} ${esc(l.unit)}</td><td class="r">${formatAmount(l.price)}</td>
+      <td class="r">${l.discount ? esc(l.discount) + '%' : '-'}</td><td class="r">${formatAmount(a.amount)}</td>
+    </tr>`;
+    }
     return `<tr>
       <td>${i + 1}</td><td>${esc(l.name)}</td><td>${esc(l.hsn)}</td>
       <td class="r">${esc(l.qty)} ${esc(l.unit)}</td><td class="r">${formatAmount(l.price)}</td>
@@ -86,7 +96,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
   }).join('');
 
   const taxRows = storedRateWise(v).filter((r) => r.tax > 0);
-  const taxTable = taxRows.length
+  const taxTable = taxRows.length && !plain
     ? `<table class="tax"><thead><tr><th>GST Rate</th><th class="r">Taxable</th>${v.interState
       ? '<th class="r">IGST</th>' : '<th class="r">CGST</th><th class="r">SGST</th>'}<th class="r">Total Tax</th></tr></thead><tbody>${taxRows
       .map((r) => `<tr><td>${r.rate}%</td><td class="r">${formatAmount(r.taxable)}</td>${v.interState
@@ -95,7 +105,10 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
       .join('')}</tbody></table>`
     : '';
 
-  const totals: [string, string][] = [
+  const totals: [string, string][] = plain ? [
+    ...(v.discount ? [['Discount Given', formatAmount(v.discount)] as [string, string]] : []),
+    ...(v.roundOff ? [['Round Off', (v.roundOff > 0 ? '+' : '') + formatAmount(v.roundOff)] as [string, string]] : []),
+  ] : [
     ['Taxable Amount', formatAmount(v.taxable)],
     ...(v.discount ? [['Discount Given', formatAmount(v.discount)] as [string, string]] : []),
     ...(v.interState
@@ -158,9 +171,13 @@ ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cance
   <div>${v.notes ? `<div class="h">Notes</div><div>${esc(v.notes)}</div>` : ''}</div>
 </div>
 <table class="items">
-  <thead><tr><th>#</th><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc</th><th class="r">Taxable</th><th class="r">GST</th><th class="r">Tax</th><th class="r">Amount</th></tr></thead>
+  ${plain
+    ? `<thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc</th><th class="r">Amount</th></tr></thead>
   <tbody>${rows}</tbody>
-  <tfoot><tr><td colspan="6">Total</td><td class="r">${formatAmount(v.taxable)}</td><td></td><td class="r">${formatAmount(v.gst)}</td><td class="r">${formatAmount(round2(v.taxable + v.gst))}</td></tr></tfoot>
+  <tfoot><tr><td colspan="5">Total</td><td class="r">${formatAmount(round2(v.taxable + v.gst))}</td></tr></tfoot>`
+    : `<thead><tr><th>#</th><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc</th><th class="r">Taxable</th><th class="r">GST</th><th class="r">Tax</th><th class="r">Amount</th></tr></thead>
+  <tbody>${rows}</tbody>
+  <tfoot><tr><td colspan="6">Total</td><td class="r">${formatAmount(v.taxable)}</td><td></td><td class="r">${formatAmount(v.gst)}</td><td class="r">${formatAmount(round2(v.taxable + v.gst))}</td></tr></tfoot>`}
 </table>
 <div class="bottom">
   <div>
@@ -185,7 +202,7 @@ ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cance
 }
 
 export function printVoucher(v: Voucher, company: Company, party: PrintParty | undefined): void {
-  printDocument(invoiceHtml(v, company, party), `${v.kind === 'Sale' ? 'invoice' : 'purchase'}-${v.number}`);
+  printDocument(invoiceHtml(v, company, party), `${v.kind === 'Sale' ? (IS_SHOP ? 'bill' : 'invoice') : 'purchase'}-${v.number}`);
 }
 
 export function printCreditNote(v: Voucher, company: Company, party: PrintParty | undefined, credit: CreditNoteInfo): void {

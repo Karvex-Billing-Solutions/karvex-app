@@ -22,6 +22,15 @@
       "workers_dev": false
       // Add the custom domain here once DNS is on Cloudflare, e.g.:
       // "routes": [{ "pattern": "app.example.in", "custom_domain": true }]
+    },
+    // KARVEX Shop: the same app built with VITE_PRODUCT=shop, served on its own address.
+    "shop-staging": {
+      "name": "karvex-shop-staging",
+      "workers_dev": true
+    },
+    "shop-production": {
+      "name": "karvex-shop",
+      "workers_dev": false
     }
   }
 }

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { Item, ItemForm } from '@/lib/types';
 import { formatINR, round2 } from '@/lib/format';
 import { GST_RATES } from '@/lib/gst';
+import { IS_SHOP } from '@/lib/config';
 import { itemError, stockAdjustmentError } from '@/lib/validation';
 import { Plus, Pencil, Trash2, Package, AlertTriangle, IndianRupee, Search, ArrowUpDown } from 'lucide-react';
 import Modal from '@/components/Modal';
@@ -18,7 +19,8 @@ import * as api from '@/lib/api';
 import { useItems, useSave, useStockMovements } from '@/lib/queries';
 import { useBusiness } from '@/store/session';
 
-const emptyForm: ItemForm = { name: '', sku: '', hsn: '', unit: 'Box', purchasePrice: 0, salePrice: 0, gstRate: 5, stock: 0, reorderLevel: 5 };
+// KARVEX Shop items carry no GST.
+const emptyForm: ItemForm = { name: '', sku: '', hsn: '', unit: IS_SHOP ? 'Nos' : 'Box', purchasePrice: 0, salePrice: 0, gstRate: IS_SHOP ? 0 : 5, stock: 0, reorderLevel: 5 };
 const PAGE = 50;
 
 export default function Inventory() {
@@ -184,29 +186,29 @@ export default function Inventory() {
             <thead>
               <tr>
                 <th>Item</th>
-                <th>HSN</th>
+                {!IS_SHOP && <th>HSN</th>}
                 <th className="text-right">Purchase</th>
                 <th className="text-right">Sale</th>
-                <th>GST</th>
+                {!IS_SHOP && <th>GST</th>}
                 <th className="text-right">Stock</th>
                 <th>Status</th>
                 <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {list.isPending && <tr><td colSpan={8} className="empty-state">Loading…</td></tr>}
+              {list.isPending && <tr><td colSpan={IS_SHOP ? 6 : 8} className="empty-state">Loading…</td></tr>}
               {data && rows.length === 0 && (
-                <tr><td colSpan={8} className="empty-state">{data.allCount ? 'No items match your search.' : `No items yet.${canWrite ? ' Click "Add Item" to create your first one.' : ''}`}</td></tr>
+                <tr><td colSpan={IS_SHOP ? 6 : 8} className="empty-state">{data.allCount ? 'No items match your search.' : `No items yet.${canWrite ? ' Click "Add Item" to create your first one.' : ''}`}</td></tr>
               )}
               {rows.map((i) => {
                 const low = i.stock <= i.reorderLevel;
                 return (
                   <tr key={i.id}>
                     <td className="text-slate-800">{i.name}{i.sku && <span className="block text-xs text-slate-500">{i.sku}</span>}</td>
-                    <td className="text-slate-500">{i.hsn || '—'}</td>
+                    {!IS_SHOP && <td className="text-slate-500">{i.hsn || '—'}</td>}
                     <td className="text-right text-slate-600">{formatINR(i.purchasePrice)}</td>
                     <td className="text-right text-slate-600">{formatINR(i.salePrice)}</td>
-                    <td className="text-slate-500">{i.gstRate}%</td>
+                    {!IS_SHOP && <td className="text-slate-500">{i.gstRate}%</td>}
                     <td className="text-right font-medium text-slate-800 whitespace-nowrap">{i.stock} {i.unit}</td>
                     <td><span className={`pill ${low ? 'pill-danger' : 'pill-success'}`}>{low ? 'Low' : 'OK'}</span></td>
                     <td>
@@ -242,15 +244,15 @@ export default function Inventory() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field required label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="SKU / Code (optional)"><input className={inputClass} maxLength={50} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></Field>
-          <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={form.hsn} placeholder="e.g. 0302" onChange={(e) => setForm({ ...form, hsn: e.target.value })} /></Field>
+          {!IS_SHOP && <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={form.hsn} placeholder="e.g. 0302" onChange={(e) => setForm({ ...form, hsn: e.target.value })} /></Field>}
           <Field label="Unit"><input className={inputClass} maxLength={20} value={form.unit} placeholder="Box, Kg, Nos" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></Field>
-          <Field label="GST Rate">
+          {!IS_SHOP && <Field label="GST Rate">
             <select className={inputClass} value={form.gstRate} onChange={(e) => setForm({ ...form, gstRate: +e.target.value })}>
               {[...new Set([...GST_RATES, form.gstRate])].sort((a, b) => a - b).map((r) => <option key={r} value={r}>{r}%</option>)}
             </select>
-          </Field>
-          <Field label="Purchase Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.purchasePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, purchasePrice: +e.target.value })} /></Field>
-          <Field label="Sale Price (₹, before GST)"><input type="number" min={0} step="0.01" className={inputClass} value={form.salePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, salePrice: +e.target.value })} /></Field>
+          </Field>}
+          <Field label={IS_SHOP ? 'Purchase Price (₹)' : 'Purchase Price (₹, before GST)'}><input type="number" min={0} step="0.01" className={inputClass} value={form.purchasePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, purchasePrice: +e.target.value })} /></Field>
+          <Field label={IS_SHOP ? 'Sale Price (₹)' : 'Sale Price (₹, before GST)'}><input type="number" min={0} step="0.01" className={inputClass} value={form.salePrice || ''} placeholder="0" onChange={(e) => setForm({ ...form, salePrice: +e.target.value })} /></Field>
           <Field label={editing ? 'Current Stock (use Adjust stock to change)' : 'Opening Stock'}>
             <input type="number" min={0} step="any" className={inputClass} value={editing ? form.stock : form.stock || ''} placeholder="0" readOnly={!!editing} onChange={(e) => setForm({ ...form, stock: +e.target.value })} />
           </Field>

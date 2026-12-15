@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/confirm-context';
 import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
 import BusinessProvider from '@/store/BusinessProvider';
-import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
+import { IS_SHOP, PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
 import { supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
 import { envError } from '@/lib/env';
 import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
@@ -72,6 +72,18 @@ const viewPath: Record<ViewKey, string> = {
   subscription: '/subscription',
 };
 
+// KARVEX Shop uses fewer screens, some under shop names. Any other address opens Home.
+const SHOP_VIEWS = new Set<ViewKey>(['dashboard', 'sales', 'inventory', 'expenses', 'pnl', 'settings', 'account', 'subscription']);
+if (IS_SHOP) {
+  Object.assign(viewMeta, {
+    dashboard: { title: 'Home', subtitle: 'Your shop at a glance' },
+    sales: { title: 'Billing', subtitle: 'Make bills, print them and see what is in stock' },
+    inventory: { title: 'Items', subtitle: 'Products, stock and prices' },
+    pnl: { title: 'Reports', subtitle: 'Sales, cost of goods, expenses and profit' },
+    settings: { title: 'Settings', subtitle: 'Shop details and preferences' },
+  });
+}
+
 const pathToView = Object.fromEntries(
   Object.entries(viewPath).map(([k, p]) => [p, k as ViewKey]),
 ) as Record<string, ViewKey>;
@@ -79,7 +91,8 @@ const pathToView = Object.fromEntries(
 function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const view: ViewKey = pathToView[pathname.replace(/(.)\/$/, '$1')] ?? 'dashboard';
+  const asked: ViewKey = pathToView[pathname.replace(/(.)\/$/, '$1')] ?? 'dashboard';
+  const view: ViewKey = IS_SHOP && !SHOP_VIEWS.has(asked) ? 'dashboard' : asked;
   const setView = (v: ViewKey) => navigate(viewPath[v]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { confirm } = useConfirm();

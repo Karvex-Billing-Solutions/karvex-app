@@ -1,4 +1,5 @@
 import { Wallet, CreditCard, TrendingUp, Receipt, Rocket } from 'lucide-react';
+import { IS_SHOP } from '@/lib/config';
 import SummaryCard from '@/components/SummaryCard';
 import ProfitLossChart from '@/components/ProfitLossChart';
 import TransactionsTable from '@/components/TransactionsTable';
@@ -78,10 +79,10 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <SummaryCard label="To Receive" value={formatINR(stats.receivable)} icon={TrendingUp} tone="emerald"
           caption={`From ${stats.customersOwing} customer${stats.customersOwing === 1 ? '' : 's'}`} />
-        <SummaryCard label="To Pay" value={formatINR(stats.payable)} icon={CreditCard} tone="rose"
-          caption={`To ${stats.suppliersOwed} supplier${stats.suppliersOwed === 1 ? '' : 's'}`} />
+        {!IS_SHOP && <SummaryCard label="To Pay" value={formatINR(stats.payable)} icon={CreditCard} tone="rose"
+          caption={`To ${stats.suppliersOwed} supplier${stats.suppliersOwed === 1 ? '' : 's'}`} />}
         <SummaryCard label="Sales This Month" value={formatINR(stats.month.salesTotal)} icon={Receipt} tone="sky"
-          caption={`${stats.month.salesCount} invoice${stats.month.salesCount === 1 ? '' : 's'}, incl. GST`} />
+          caption={IS_SHOP ? `${stats.month.salesCount} bill${stats.month.salesCount === 1 ? '' : 's'}` : `${stats.month.salesCount} invoice${stats.month.salesCount === 1 ? '' : 's'}, incl. GST`} />
         <SummaryCard label="Expenses This Month" value={formatINR(stats.month.operatingExpenses)} icon={Wallet} tone="amber"
           caption={`${stats.month.expenseCount} entr${stats.month.expenseCount === 1 ? 'y' : 'ies'}`} />
       </div>
@@ -91,6 +92,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
           <ProfitLossChart />
         </div>
         <div className="card p-4">
+          {!IS_SHOP && (<>
           <h3 className="card-title">GST This Month</h3>
           <p className="text-xs text-slate-500 mb-4">Output vs input tax</p>
           <div className="space-y-3">
@@ -98,12 +100,14 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewKey) => 
             <StatPill label="GST Paid (Input)" value={formatINR(stats.month.gstIn)} tone="rose" />
             <StatPill label="Net GST Payable" value={formatINR(round2(stats.month.gstOut - stats.month.gstIn))} tone="neutral" />
           </div>
+          </>)}
+          {IS_SHOP && <h3 className="card-title">Needs attention</h3>}
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <button onClick={() => onNavigate('sales')} className="text-left p-3 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-400">
+            {!IS_SHOP && <button onClick={() => onNavigate('sales')} className="text-left p-3 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-400">
               <p className="stat-label">Overdue invoices</p>
               <p className={`text-lg font-semibold ${stats.overdue ? 'text-red-700' : 'text-slate-900'}`}>{stats.overdue}</p>
               <p className="stat-caption">{formatINR(stats.overdueAmount)}</p>
-            </button>
+            </button>}
             <button onClick={() => onNavigate('inventory')} className="text-left p-3 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-400">
               <p className="stat-label">Low stock items</p>
               <p className={`text-lg font-semibold ${stats.lowStock ? 'text-amber-700' : 'text-slate-900'}`}>{stats.lowStock}</p>

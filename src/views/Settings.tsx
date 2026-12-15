@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { IS_SHOP } from '@/lib/config';
 import type { Company } from '@/lib/types';
 import { useBusiness } from '@/store/session';
 import { useToast } from '@/components/toast-context';
@@ -83,15 +84,15 @@ export default function Settings() {
       {tab === 'company' && (
         <div className="card p-5 space-y-5">
           <div>
-            <h3 className="card-title mb-1">Company Information</h3>
-            <p className="text-xs text-slate-500">Printed on your invoices. Your state decides whether CGST + SGST or IGST applies.{isOwner ? '' : ' Only the owner can change these details.'}</p>
+            <h3 className="card-title mb-1">{IS_SHOP ? 'Shop Information' : 'Company Information'}</h3>
+            <p className="text-xs text-slate-500">{IS_SHOP ? 'Printed on your bills.' : 'Printed on your invoices. Your state decides whether CGST + SGST or IGST applies.'}{isOwner ? '' : ' Only the owner can change these details.'}</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field required label="Company Name"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-            <Field label="GSTIN">
+            <Field required label={IS_SHOP ? 'Shop Name' : 'Company Name'}><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+            {!IS_SHOP && <Field label="GSTIN">
               <input className={inputClass} value={form.gstin} maxLength={15} placeholder="27ABCDE1234F1Z5"
                 onChange={(e) => { const g = e.target.value.toUpperCase(); set({ gstin: g, state: stateFromGstin(g) || form.state }); }} />
-            </Field>
+            </Field>}
             <Field label="Address" className="sm:col-span-2"><input className={inputClass} maxLength={500} value={form.address} onChange={(e) => set({ address: e.target.value })} /></Field>
             <Field label="City"><input className={inputClass} maxLength={100} value={form.city} onChange={(e) => set({ city: e.target.value })} /></Field>
             <Field label="PIN Code"><input className={inputClass} value={form.pincode} inputMode="numeric" maxLength={6} onChange={(e) => set({ pincode: e.target.value.replace(/\D/g, '') })} /></Field>
@@ -106,7 +107,7 @@ export default function Settings() {
           </div>
 
           <div className="pt-4 border-t border-slate-100">
-            <h4 className="text-sm font-semibold text-slate-900 mb-3">Bank &amp; UPI (shown on invoices)</h4>
+            <h4 className="text-sm font-semibold text-slate-900 mb-3">{IS_SHOP ? 'Bank & UPI (shown on bills)' : 'Bank & UPI (shown on invoices)'}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Bank Name"><input className={inputClass} maxLength={100} value={form.bankName} onChange={(e) => set({ bankName: e.target.value })} /></Field>
               <Field label="Account Number"><input className={inputClass} maxLength={30} value={form.accountNumber} onChange={(e) => set({ accountNumber: e.target.value })} /></Field>
@@ -116,18 +117,18 @@ export default function Settings() {
           </div>
 
           <div className="pt-4 border-t border-slate-100">
-            <h4 className="text-sm font-semibold text-slate-900 mb-3">Invoice Settings</h4>
+            <h4 className="text-sm font-semibold text-slate-900 mb-3">{IS_SHOP ? 'Bill Settings' : 'Invoice Settings'}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Sales invoice prefix"><input className={inputClass} maxLength={10} value={form.salePrefix} placeholder="INV-" onChange={(e) => set({ salePrefix: e.target.value })} /></Field>
-              <Field label="Purchase prefix (when no bill number is entered)"><input className={inputClass} maxLength={10} value={form.purchasePrefix} placeholder="PUR-" onChange={(e) => set({ purchasePrefix: e.target.value })} /></Field>
-              <Field label="Terms printed on invoices" className="sm:col-span-2">
+              <Field label={IS_SHOP ? 'Bill number prefix' : 'Sales invoice prefix'}><input className={inputClass} maxLength={10} value={form.salePrefix} placeholder="INV-" onChange={(e) => set({ salePrefix: e.target.value })} /></Field>
+              {!IS_SHOP && <Field label="Purchase prefix (when no bill number is entered)"><input className={inputClass} maxLength={10} value={form.purchasePrefix} placeholder="PUR-" onChange={(e) => set({ purchasePrefix: e.target.value })} /></Field>}
+              <Field label={IS_SHOP ? 'Terms printed on bills' : 'Terms printed on invoices'} className="sm:col-span-2">
                 <textarea className={`${inputClass} min-h-[4.5rem] py-2`} maxLength={1000} value={form.terms} onChange={(e) => set({ terms: e.target.value })} />
               </Field>
             </div>
           </div>
 
           <div className="flex gap-2">
-            <button onClick={saveCompany} disabled={busy || !isOwner} className="btn btn-primary disabled:opacity-60">{busy ? 'Saving…' : 'Save Company Details'}</button>
+            <button onClick={saveCompany} disabled={busy || !isOwner} className="btn btn-primary disabled:opacity-60">{busy ? 'Saving…' : IS_SHOP ? 'Save Shop Details' : 'Save Company Details'}</button>
             <button onClick={() => setForm(company)} className="btn btn-secondary">Discard Changes</button>
           </div>
         </div>
