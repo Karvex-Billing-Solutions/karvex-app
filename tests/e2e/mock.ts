@@ -53,6 +53,9 @@ export class MockSupabase {
   /** When true, every refresh is refused (the session was revoked). */
   refreshFails = false;
   offline = false;
+  /** Start with an empty inventory; items created through the app are kept here. */
+  noItems = false;
+  createdItems: Record<string, unknown>[] = [];
   /** KARVEX plan state per account id (default: an active trial with 2 days 5 hours left). */
   license: Record<string, 'trial' | 'pro' | 'expired' | 'suspended' | 'none'> = {};
   /** Plan prices; null = not configured. */
@@ -132,7 +135,12 @@ export class MockSupabase {
     if (t === 'business_members') return json(200, [{ business_id: who.businessId, role: who.role, businesses: { name: who.company } }]);
     if (t === 'businesses') return json(200, company(who));
     if (t === 'profiles') return json(200, []);
-    if (t === 'items') return json(200, [item(who)]);
+    if (t.startsWith('items') && req.method() === 'POST') {
+      const row = { ...(body as Record<string, unknown>), id: `${who.businessId.slice(0, 8)}-0000-4000-8000-0000000000b${this.createdItems.length}`, updated_at: '2026-01-01T00:00:00Z' };
+      this.createdItems.push(row);
+      return json(201, { id: row.id });
+    }
+    if (t.startsWith('items')) return json(200, [...(this.noItems ? [] : [item(who)]), ...this.createdItems]);
     if (t === 'parties') return json(200, [{ id: `${who.id.slice(0, 8)}-0000-4000-8000-000000000001`, name: `${who.company} Customer`, type: 'Customer', state: '27', city: 'Mumbai' }]);
     if (t === 'stock_movements') return json(200, []);
     return json(200, []);

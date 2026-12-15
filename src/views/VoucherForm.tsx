@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { PAY_MODES, type BillDetail, type BillRow, type BillStatus, type PayMode, type SaleLine } from '@/lib/types';
+import { PAY_MODES, type BillDetail, type BillRow, type BillStatus, type ItemForm, type PayMode, type SaleLine } from '@/lib/types';
 import { formatINR, fmtShort, todayISO, round2 } from '@/lib/format';
 import { computeTotals, lineAmounts, lineError } from '@/lib/voucher';
-import { amountError, billError, dateError } from '@/lib/validation';
+import { amountError, billError, dateError, itemError } from '@/lib/validation';
 import { GST_RATES, STATES, stateName } from '@/lib/gst';
 import { printVoucher } from '@/lib/invoicePrint';
 import { statusStyles } from '@/lib/status';
@@ -48,6 +48,10 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const itemsQ = useItemOptions();
   const partiesQ = usePartyOptions();
   const items = itemsQ.data ?? [];
+  const saveItem = useSave('item', (b, form: ItemForm) => api.saveItem(b, undefined, form));
+  /** Purchases only: an item typed into the bill, created in Inventory with 0 stock when added. */
+  const [newItem, setNewItem] = useState<ItemForm | null>(null);
+  const blankItem = (): ItemForm => ({ name: '', sku: '', hsn: '', unit: 'Nos', purchasePrice: 0, salePrice: 0, gstRate: 5, stock: 0, reorderLevel: 0 });
   const eligibleParties = (partiesQ.data ?? []).filter((p) => p.type === partyType);
 
   // List filters
@@ -132,12 +136,29 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
 
   const addLine = () => {
     const first = items[0];
-    if (!first) { notify(itemsQ.isPending ? 'Items are still loading' : 'Add items in Inventory first', 'error'); return; }
+    if (!first) {
+      if (itemsQ.isPending) { notify('Items are still loading', 'error'); return; }
+      if (!isSale) { setNewItem(blankItem()); return; }
+      notify('Add items in Inventory first', 'error'); return;
+    }
     setLines([...lines, newLine(first.id)!]);
   };
 
   const updateLine = (idx: number, patch: Partial<SaleLine>) =>
     setLines(lines.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  const addNewItem = () => run(async () => {
+    if (!newItem) return;
+    const form = { ...newItem, name: newItem.name.trim(), hsn: newItem.hsn.trim(), unit: newItem.unit.trim() || 'Nos' };
+    const problem = itemError(form, { isNew: true });
+    if (problem) { notify(problem, 'error'); return; }
+    if (items.some((i) => i.name.trim().toLowerCase() === form.name.toLowerCase())) { notify('An item with this name already exists. Pick it from the list.', 'error'); return; }
+    try {
+      const id = await saveItem.mutateAsync(form);
+      setLines((ls) => [...ls, { itemId: id, name: form.name, hsn: form.hsn, unit: form.unit, qty: 1, price: form.purchasePrice, gstRate: form.gstRate, discount: 0, cost: 0 }]);
+      setNewItem(null);
+      notify(`${form.name} added to Inventory`, 'success');
+    } catch (e) { notify(api.friendlyError(e).message, 'error'); }
+  });
   const removeLine = (idx: number) => setLines(lines.filter((_, i) => i !== idx));
   const onItemChange = (idx: number, itemId: string) => {
     const l = newLine(itemId);
@@ -485,9 +506,39 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           </table>
         </div>
 
-        <button onClick={addLine} className="mt-3 flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
-          <Plus className="h-4 w-4" /> Add item
-        </button>
+        {newItem && (
+          <div className="mt-3 rounded-xl border border-slate-200 p-3">
+            <p className="text-sm font-medium text-slate-800 mb-2">New item</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <Field label="Item name" required><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
+              <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={newItem.hsn} placeholder="e.g. 0302" onChange={(e) => setNewItem({ ...newItem, hsn: e.target.value })} /></Field>
+              <Field label="Unit"><input className={inputClass} maxLength={20} value={newItem.unit} placeholder="Box, Kg, Nos" onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} /></Field>
+              <Field label="Purchase price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.purchasePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, purchasePrice: +e.target.value })} /></Field>
+              <Field label="Sale price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.salePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, salePrice: +e.target.value })} /></Field>
+              <Field label="GST %">
+                <select className={inputClass} value={newItem.gstRate} onChange={(e) => setNewItem({ ...newItem, gstRate: +e.target.value })}>
+                  {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                </select>
+              </Field>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-2">Saved to Inventory with 0 stock. Saving this bill adds the purchased quantity.</p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={addNewItem} disabled={busy} className="btn-primary">Add to bill</button>
+              <button onClick={() => setNewItem(null)} className="btn-secondary">Cancel</button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center gap-4">
+          <button onClick={addLine} className="flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
+            <Plus className="h-4 w-4" /> Add item
+          </button>
+          {!isSale && !newItem && (
+            <button onClick={() => setNewItem(blankItem())} className="flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
+              <Plus className="h-4 w-4" /> New item
+            </button>
+          )}
+        </div>
 
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
           <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">Taxable</p><p className="font-semibold text-slate-800">{formatINR(totals.taxable)}</p>

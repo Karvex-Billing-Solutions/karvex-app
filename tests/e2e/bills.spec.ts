@@ -127,3 +127,25 @@ test('the app loads no third-party scripts, fonts or images', async ({ page }) =
   await expect(page.getByText('To Receive')).toBeVisible();
   for (const h of hosts) expect(['127.0.0.1:4173', '127.0.0.1:54399']).toContain(h);
 });
+
+test('a purchase can be entered with an empty inventory by adding a new item in the bill', async ({ page }) => {
+  const api = new MockSupabase();
+  api.noItems = true;
+  await api.install(page);
+  await page.goto(APP);
+  await signIn(page, ALICE);
+  await expect(page.getByText('To Receive')).toBeVisible();
+  await page.getByRole('button', { name: 'Purchases', exact: true }).first().click();
+  await page.getByRole('button', { name: 'New Purchase' }).click();
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByText('New item', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add to bill' }).click();
+  await expect(page.getByText('Enter the item name')).toBeVisible();
+  await page.getByLabel(/Item name/).fill('Rice 25kg bag');
+  await page.getByLabel('Purchase price').fill('1200');
+  await page.getByRole('button', { name: 'Add to bill' }).click();
+  await expect(page.getByText('Rice 25kg bag added to Inventory')).toBeVisible();
+  await expect(page.getByRole('combobox').filter({ hasText: 'Rice 25kg bag' })).toBeVisible();
+  const created = api.calls.find((c) => c.method === 'POST' && c.path.startsWith('/rest/v1/items'))!.body as Record<string, unknown>;
+  expect(created).toMatchObject({ name: 'Rice 25kg bag', stock: 0, purchase_price: 1200 });
+});
