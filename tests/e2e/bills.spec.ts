@@ -16,6 +16,7 @@ async function fillNewSale(page: Page) {
   await page.getByRole('button', { name: 'New Sale' }).click();
   await page.getByPlaceholder('Type or pick a customer').fill('Walk-in Customer');
   await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByText('Taxable')).toHaveCount(0);
 }
 
 test('a sale is reported saved only after the database confirms it, and double clicks send one request', async ({ page }) => {
@@ -158,7 +159,7 @@ test('a purchase can be entered with an empty inventory by adding a new item in 
   await page.getByRole('combobox').filter({ hasText: 'Rice 25kg bag' }).last().selectOption('__new__');
   await page.getByLabel(/Item name/).fill('Sugar 50kg bag');
   await expect(page.getByText('Amount', { exact: true }).last()).toBeVisible();
-  await page.screenshot({ path: 'test-results/purchase-new-item-form.png' });
+  await page.getByText('New item', { exact: true }).locator('..').screenshot({ path: 'test-results/purchase-new-item-form.png' });
   await page.getByRole('button', { name: 'Add item', exact: true }).first().click();
   await expect(page.getByText('Sugar 50kg bag added to Inventory')).toBeVisible();
   const chosen = await page.locator('tbody tr td:first-child select').evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).selectedOptions[0]?.text));

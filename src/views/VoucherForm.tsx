@@ -3,7 +3,7 @@ import { PAY_MODES, type BillDetail, type BillRow, type BillStatus, type ItemFor
 import { formatINR, fmtShort, todayISO, round2 } from '@/lib/format';
 import { computeTotals, lineAmounts, lineError } from '@/lib/voucher';
 import { amountError, billError, dateError, itemError } from '@/lib/validation';
-import { GST_RATES, STATES, stateName } from '@/lib/gst';
+import { GST_RATES, STATES } from '@/lib/gst';
 import { printVoucher } from '@/lib/invoicePrint';
 import { statusStyles } from '@/lib/status';
 import { useBusy } from '@/lib/useBusy';
@@ -517,8 +517,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           <div className="mt-3 rounded-xl border border-slate-200 p-3">
             <p className="text-sm font-medium text-slate-800 mb-2">New item</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <Field label="Item name" required className="col-span-2 sm:col-span-1"><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
-              <Field label="Unit"><input className={inputClass} maxLength={20} value={newItem.unit} placeholder="Box, Kg, Nos" onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} /></Field>
+              <Field label="Item name" required className="col-span-2"><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
               <Field label="Qty" required><input type="number" min={0} step="any" className={inputClass} value={newQty || ''} placeholder="0" onChange={(e) => setNewQty(+e.target.value)} /></Field>
               <Field label="Purchase price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.purchasePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, purchasePrice: +e.target.value })} /></Field>
               <Field label="GST %">
@@ -532,33 +531,16 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <button onClick={addNewItem} disabled={busy} className="btn-primary">Add item</button>
-              <button onClick={() => setNewItem(null)} className="btn-secondary">Cancel</button>
+              <button onClick={addNewItem} disabled={busy} className="btn btn-primary">Add item</button>
+              <button onClick={() => setNewItem(null)} className="btn btn-secondary">Cancel</button>
             </div>
           </div>
         )}
 
-        <button onClick={addLine} className="mt-3 flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
+        {!newItem && <button onClick={addLine} className="mt-3 flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
           <Plus className="h-4 w-4" /> Add item
-        </button>
+        </button>}
 
-        {isSale && (<>
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-          <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">Taxable</p><p className="font-semibold text-slate-800">{formatINR(totals.taxable)}</p>
-            {totals.discount > 0 && <p className="text-[11px] text-slate-500">after {formatINR(totals.discount)} discount</p>}</div>
-          {interState ? (
-            <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">IGST</p><p className="font-semibold text-amber-700">{formatINR(totals.igst)}</p></div>
-          ) : (
-            <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">CGST + SGST</p><p className="font-semibold text-amber-700">{formatINR(totals.cgst)} + {formatINR(totals.sgst)}</p></div>
-          )}
-          <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">Round off</p><p className="font-semibold text-slate-800">{formatINR(totals.roundOff)}</p></div>
-          <div className="rounded-md bg-slate-100 border border-slate-200 p-3"><p className="text-xs text-slate-600">Total</p><p className="font-semibold text-emerald-700">{formatINR(totals.total)}</p></div>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">
-          {pos ? `Place of supply: ${stateName(pos)}. ` : ''}{interState ? 'Different state, so IGST applies.' : company.state ? 'Same state, so CGST and SGST apply.' : ''}
-          {' '}The server recalculates and stores these amounts when you save.
-        </p>
-        </>)}
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <Field label={`Amount ${paidLabel.toLowerCase()} now`}>
