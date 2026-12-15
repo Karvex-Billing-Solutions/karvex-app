@@ -134,7 +134,7 @@ select is((select count(*) from pg_proc where pronamespace = 'public'::regnamesp
 select is((select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef
   and has_function_privilege('authenticated', oid, 'execute')),
   array['adjust_stock', 'admin_action_log', 'admin_activate_plan', 'admin_customer', 'admin_customers', 'admin_overview', 'admin_set_price',
-        'admin_set_suspended', 'can_write', 'cancel_credit_note', 'cancel_expense', 'cancel_payment', 'cancel_voucher', 'create_business',
+        'admin_set_product', 'admin_set_suspended', 'can_write', 'cancel_credit_note', 'cancel_expense', 'cancel_payment', 'cancel_voucher', 'create_business',
         'is_member', 'member_role', 'mfa_satisfied', 'my_audit_business_ids', 'my_business_ids', 'my_owned_business_ids',
         'my_writable_business_ids', 'platform_admin_status', 'save_credit_note', 'save_expense', 'save_payment', 'save_voucher',
         'subscription_status'],

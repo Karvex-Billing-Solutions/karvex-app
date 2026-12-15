@@ -205,6 +205,7 @@ export interface Membership {
   businessId: string;
   name: string;
   role: Role;
+  product: 'suite' | 'shop';
 }
 
 export interface Page<T> {

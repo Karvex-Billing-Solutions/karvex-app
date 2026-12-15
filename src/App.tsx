@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/confirm-context';
 import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
 import BusinessProvider from '@/store/BusinessProvider';
-import { SUPPORT_EMAIL } from '@/lib/config';
+import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
 import { supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
 import { envError } from '@/lib/env';
 import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
@@ -277,6 +277,18 @@ function CloudRoot() {
   }
   if (!memberships.data) return <Centered><p className="text-sm text-slate-600">Loading your business…</p></Centered>;
   const user = session.user;
+  // Each website shows only its own product's businesses (KARVEX or KARVEX Shop).
+  const mine = memberships.data.filter((m) => m.product === PRODUCT);
+  if (mine.length === 0 && memberships.data.length > 0) {
+    const other = PRODUCT_NAMES[memberships.data[0].product];
+    return (
+      <Centered>
+        <p className="text-sm font-semibold text-slate-900">This account uses {other}</p>
+        <p className="text-sm text-slate-600">Please sign in on the {other} website. For help, write to {SUPPORT_EMAIL}.</p>
+        <div className="flex justify-center"><button className="btn btn-secondary" onClick={signOut}>Sign out</button></div>
+      </Centered>
+    );
+  }
   if (memberships.data.length === 0) {
     return (
       <CreateBusinessScreen
@@ -287,7 +299,7 @@ function CloudRoot() {
   }
 
   const saved = localStorage.getItem(businessKey(user.id));
-  const current = memberships.data.find((m) => m.businessId === saved) ?? memberships.data[0];
+  const current = mine.find((m) => m.businessId === saved) ?? mine[0];
   const meta = user.user_metadata as { name?: string } | undefined;
   const email = user.email ?? '';
   return (

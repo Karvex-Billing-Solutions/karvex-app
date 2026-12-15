@@ -104,6 +104,7 @@ function parse<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
 
 const num = z.coerce.number();
 const text = z.string().nullish().transform((v) => v ?? '');
+const productSchema = z.enum(['suite', 'shop']).catch('suite');
 const mode = z.enum(['Cash', 'UPI', 'Bank', 'Cheque']);
 
 const companySchema = z.object({
@@ -161,14 +162,16 @@ const rpc = (fn: string, args: Record<string, unknown>) => run(db().rpc(fn, args
 /* ---------------------------------------------------------------- */
 
 export async function listMemberships(userId: string): Promise<Membership[]> {
-  const rows = await run(db().from('business_members').select('business_id, role, businesses(name)').eq('user_id', userId));
+  const rows = await run(db().from('business_members').select('business_id, role, businesses(name, product)').eq('user_id', userId));
   return parse(z.array(z.object({
-    businessId: z.string(), role: z.enum(['owner', 'staff', 'accountant']), businesses: z.object({ name: text }).nullable(),
-  })), rows).map((r) => ({ businessId: r.businessId, role: r.role, name: r.businesses?.name ?? '' }));
+    businessId: z.string(), role: z.enum(['owner', 'staff', 'accountant']),
+    businesses: z.object({ name: text, product: productSchema }).nullable(),
+  })), rows).map((r) => ({ businessId: r.businessId, role: r.role, name: r.businesses?.name ?? '', product: r.businesses?.product ?? 'suite' }));
 }
 
-export async function createBusiness(name: string): Promise<string> {
-  return parse(z.string(), await rpc('create_business', { p_name: name }));
+/** Creates the signed-in user's business on this website's product (KARVEX or KARVEX Shop). */
+export async function createBusiness(name: string, product: 'suite' | 'shop' = 'suite'): Promise<string> {
+  return parse(z.string(), await rpc('create_business', { p_name: name, p_product: product }));
 }
 
 export async function getCompany(businessId: string): Promise<Company> {
@@ -643,24 +646,33 @@ export async function platformAdminStatus(): Promise<'none' | 'mfa_required' | '
   return parse(z.enum(['none', 'mfa_required', 'ok']), await rpc('platform_admin_status', {}));
 }
 
-export interface AdminOverview { customers: number; trial: number; pro: number; expired: number; suspended: number; serverTime: string }
+const countsSchema = z.object({ customers: num, trial: num, pro: num, expired: num, suspended: num });
+export type AdminCounts = z.infer<typeof countsSchema>;
+export interface AdminOverview extends AdminCounts { serverTime: string; byProduct: Partial<Record<'suite' | 'shop', AdminCounts>> }
 
 export async function adminOverview(): Promise<AdminOverview> {
-  return parse(z.object({ customers: num, trial: num, pro: num, expired: num, suspended: num, serverTime: z.string() }),
-    await rpc('admin_overview', {}));
+  return parse(countsSchema.extend({
+    serverTime: z.string(),
+    byProduct: z.object({ suite: countsSchema.optional(), shop: countsSchema.optional() }).default({}),
+  }), await rpc('admin_overview', {}));
 }
 
 const adminCustomerSchema = z.object({
   userId: z.string(), email: text, createdAt: z.string(), emailConfirmedAt: z.string().nullable(), state: licenseState,
   plan: z.string().nullable(), trialStartedAt: z.string().nullable(), trialEndsAt: z.string().nullable(),
   paidStartedAt: z.string().nullable(), paidUntil: z.string().nullable(), suspendedAt: z.string().nullable(),
-  suspendedReason: text, businesses: num,
+  suspendedReason: text, businesses: num, product: productSchema,
 });
 export type AdminCustomer = z.infer<typeof adminCustomerSchema>;
 
-export async function adminCustomers(search: string, state: string, limit = 25, offset = 0): Promise<Page<AdminCustomer>> {
+export async function adminCustomers(search: string, state: string, limit = 25, offset = 0, product: 'all' | 'suite' | 'shop' = 'all'): Promise<Page<AdminCustomer>> {
   return parse(z.object({ rows: z.array(adminCustomerSchema), count: num }),
-    await rpc('admin_customers', { p_search: search, p_state: state, p_limit: limit, p_offset: offset }));
+    await rpc('admin_customers', { p_search: search, p_state: state, p_limit: limit, p_offset: offset, p_product: product }));
+}
+
+/** Moves a customer, with every business they own, to KARVEX or KARVEX Shop. */
+export async function adminSetProduct(userId: string, product: 'suite' | 'shop'): Promise<void> {
+  await rpc('admin_set_product', { p_user: userId, p_product: product });
 }
 
 const adminCustomerDetailSchema = adminCustomerSchema.extend({

@@ -97,3 +97,33 @@ test('an administrator activates a plan with a payment reference after typing a 
   expect(body).toMatchObject({ p_user: BOB.id, p_plan: 'pro_3y', p_amount: 6999, p_reference: 'UTR123456789' });
   expect(body.p_key).toMatch(/^[0-9a-f-]{36}$/);
 });
+
+test('the admin panel lists KARVEX and KARVEX Shop customers separately', async ({ page }) => {
+  const shopBob = { ...BOB, product: 'shop' as const };
+  const api = new MockSupabase([ALICE, shopBob]);
+  api.adminStatus[ALICE.id] = 'ok';
+  await open(page, api, '/admin');
+  await expect(page.getByText('KARVEX customers')).toBeVisible();
+  await expect(page.getByRole('cell', { name: ALICE.email })).toBeVisible();
+  await expect(page.getByRole('cell', { name: BOB.email })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'KARVEX Shop' }).click();
+  await expect(page.getByText('KARVEX Shop customers')).toBeVisible();
+  await expect(page.getByRole('cell', { name: BOB.email })).toBeVisible();
+  await expect(page.getByRole('cell', { name: ALICE.email })).toHaveCount(0);
+  expect(api.calls.some((c) => c.path.includes('/rpc/admin_customers') && (c.body as { p_product?: string }).p_product === 'shop')).toBe(true);
+  await page.getByText(BOB.email).click();
+  await page.getByRole('button', { name: 'Move to KARVEX', exact: true }).click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(page.getByText('Moved to KARVEX')).toBeVisible();
+  expect(api.calls.find((c) => c.path.includes('/rpc/admin_set_product'))!.body).toMatchObject({ p_user: BOB.id, p_product: 'suite' });
+});
+
+test('a KARVEX Shop account signing in on the KARVEX website is told to use the Shop website', async ({ page }) => {
+  const shopAlice = { ...ALICE, product: 'shop' as const };
+  const api = new MockSupabase([shopAlice, BOB]);
+  await api.install(page);
+  await page.goto(APP);
+  await signIn(page, shopAlice);
+  await expect(page.getByText('This account uses KARVEX Shop')).toBeVisible();
+  await expect(page.getByText('To Receive')).toHaveCount(0);
+});

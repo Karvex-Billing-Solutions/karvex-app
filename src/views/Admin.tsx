@@ -8,6 +8,7 @@ import * as api from '@/lib/api';
 import { requestKey, useDebounced } from '@/lib/hooks';
 import { formatINR, fmtDay, todayISO } from '@/lib/format';
 import { fmtDateTime, stateLabel, statePill } from '@/lib/license';
+import { PRODUCT_NAMES, type Product } from '@/lib/config';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
@@ -63,20 +64,30 @@ function AdminHome({ userId }: { userId: string }) {
   const [page, setPage] = useState(0);
   const [logPage, setLogPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
+  // KARVEX and KARVEX Shop customers are listed separately.
+  const [product, setProduct] = useState<Product>('suite');
 
   const overview = useQuery({ queryKey: ['u', userId, 'admin', 'overview'], queryFn: api.adminOverview });
   const customers = useQuery({
-    queryKey: ['u', userId, 'admin', 'customers', search, state, page], placeholderData: keepPreviousData,
-    queryFn: () => api.adminCustomers(search, state, PAGE, page * PAGE),
+    queryKey: ['u', userId, 'admin', 'customers', product, search, state, page], placeholderData: keepPreviousData,
+    queryFn: () => api.adminCustomers(search, state, PAGE, page * PAGE, product),
   });
   const log = useQuery({
     queryKey: ['u', userId, 'admin', 'log', logPage], placeholderData: keepPreviousData,
     queryFn: () => api.adminActionLog(PAGE, logPage * PAGE),
   });
-  const o = overview.data;
+  const o = overview.data && (overview.data.byProduct[product] ?? { customers: 0, trial: 0, pro: 0, expired: 0, suspended: 0 });
 
   return (
     <>
+      <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Product">
+        {(['suite', 'shop'] as const).map((p) => (
+          <button key={p} role="tab" aria-selected={product === p} onClick={() => { setProduct(p); setPage(0); }}
+            className={`px-4 py-2 -mb-px border-b-2 text-sm font-medium ${product === p ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+            {PRODUCT_NAMES[p]}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
         {([['Registered customers', o?.customers], ['Active trials', o?.trial], ['Active Pro', o?.pro], ['Expired', o?.expired], ['Suspended', o?.suspended]] as const)
           .map(([label, n]) => (
@@ -88,7 +99,7 @@ function AdminHome({ userId }: { userId: string }) {
       <div className="card overflow-hidden">
         <div className="card-header">
           <div>
-            <h3 className="card-title">Customers</h3>
+            <h3 className="card-title">{PRODUCT_NAMES[product]} customers</h3>
             <p className="text-xs text-slate-500">Accounts and plans only. Business records are not visible here.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +210,7 @@ function Prices({ userId }: { userId: string }) {
 function CustomerModal({ userId, customerId, onClose }: { userId: string; customerId: string | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { notify } = useToast();
-  const { ask } = useConfirm();
+  const { ask, confirm } = useConfirm();
   const detail = useQuery({
     queryKey: ['u', userId, 'admin', 'customer', customerId], queryFn: () => api.adminCustomer(customerId!), enabled: !!customerId,
   });
@@ -208,6 +219,7 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
   const refresh = () => qc.invalidateQueries({ queryKey: ['u', userId, 'admin'] });
   const activate = useMutation({ mutationFn: (a: api.ActivationInput) => api.adminActivatePlan(a, key.current), onSuccess: refresh });
   const suspend = useMutation({ mutationFn: (a: { suspend: boolean; reason: string }) => api.adminSetSuspended(customerId!, a.suspend, a.reason), onSuccess: refresh });
+  const move = useMutation({ mutationFn: (p: Product) => api.adminSetProduct(customerId!, p), onSuccess: refresh });
   const c = detail.data;
 
   const submitActivation = async (e: React.FormEvent) => {
@@ -254,6 +266,23 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
     }
   };
 
+  const moveProduct = async () => {
+    if (!c) return;
+    const to: Product = c.product === 'shop' ? 'suite' : 'shop';
+    const ok = await confirm({
+      title: `Move ${c.email} to ${PRODUCT_NAMES[to]}?`,
+      message: `Their businesses (${c.businessNames.map((b) => b.name).join(', ') || 'none yet'}) will open on the ${PRODUCT_NAMES[to]} website instead. Their records and plan stay as they are.`,
+      confirmLabel: 'Move',
+    });
+    if (!ok) return;
+    try {
+      await move.mutateAsync(to);
+      notify(`Moved to ${PRODUCT_NAMES[to]}`);
+    } catch (err) {
+      notify(api.friendlyError(err).message, 'error');
+    }
+  };
+
   return (
     <Modal open={!!customerId} size="lg" title={c?.email ?? 'Customer'} subtitle={c ? `User ${c.userId}` : ''} onClose={onClose}>
       {detail.isError && <LoadError error={detail.error} onRetry={() => detail.refetch()} />}
@@ -262,6 +291,10 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div><p className="stat-label">State</p><span className={`pill ${statePill[c.state]}`}>{stateLabel[c.state]}</span></div>
+            <div>
+              <p className="stat-label">Product</p>
+              <p>{PRODUCT_NAMES[c.product]} <button type="button" onClick={moveProduct} disabled={move.isPending} className="ml-1 text-brand-700 hover:underline text-xs">Move to {PRODUCT_NAMES[c.product === 'shop' ? 'suite' : 'shop']}</button></p>
+            </div>
             <div><p className="stat-label">Signed up</p><p>{fmtDateTime(c.createdAt)}</p></div>
             <div><p className="stat-label">Email verified</p><p>{c.emailConfirmedAt ? fmtDateTime(c.emailConfirmedAt) : 'No'}</p></div>
             <div><p className="stat-label">Last sign-in</p><p>{c.lastSignInAt ? fmtDateTime(c.lastSignInAt) : '—'}</p></div>

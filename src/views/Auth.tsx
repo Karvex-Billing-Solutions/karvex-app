@@ -8,7 +8,7 @@ import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
 import { useBusy } from '@/lib/useBusy';
 import { EMAIL_RE } from '@/lib/format';
 import { businessNameError, passwordError } from '@/lib/validation';
-import { SUPPORT_EMAIL } from '@/lib/config';
+import { APP_NAME, PRODUCT, SUPPORT_EMAIL } from '@/lib/config';
 
 
 export function Frame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
@@ -17,7 +17,7 @@ export function Frame({ title, subtitle, children }: { title: string; subtitle: 
       <div className="w-full max-w-md">
         <div className="flex items-center gap-3 justify-center mb-8">
           <img src="/logo-dark.png" alt="" className="h-14 w-14 object-contain" />
-          <p className="text-slate-900 font-semibold text-lg">KARVEX</p>
+          <p className="text-slate-900 font-semibold text-lg">{APP_NAME}</p>
         </div>
         <div className="card p-6 sm:p-8 space-y-5">
           <div>
@@ -107,7 +107,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
         if (pwProblem) { setError(`${pwProblem}.`); return; }
         if (password !== confirm) { setError('Passwords do not match.'); return; }
         const { data, error: err } = await supabase.auth.signUp({
-          email: mail, password, options: { data: { name: name.trim() }, emailRedirectTo: window.location.origin, captchaToken },
+          email: mail, password, options: { data: { name: name.trim(), product: PRODUCT }, emailRedirectTo: window.location.origin, captchaToken },
         });
         if (err) { setError(authMessage(err.message)); return; }
         // With email confirmation on, there is no session until the link is clicked.
@@ -206,13 +206,13 @@ export function CreateBusinessScreen({ onCreated, onSignOut }: { onCreated: (id:
     const nameProblem = businessNameError(name);
     if (nameProblem) { setError(`${nameProblem}.`); return; }
     run(async () => {
-      try { onCreated(await createBusiness(name.trim())); }
+      try { onCreated(await createBusiness(name.trim(), PRODUCT)); }
       catch (err) { setError(friendlyError(err).message); }
     });
   };
 
   return (
-    <Frame title="Set up your business" subtitle="You can add GSTIN, address and bank details in Settings next.">
+    <Frame title={PRODUCT === 'shop' ? 'Set up your shop' : 'Set up your business'} subtitle={PRODUCT === 'shop' ? 'You can add your address and logo in Settings next.' : 'You can add GSTIN, address and bank details in Settings next.'}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input icon={Building2} label="Business name" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sharma Seafoods" />
         {error && <Message tone="error">{error}</Message>}

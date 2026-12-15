@@ -4,7 +4,7 @@ import type { Page, Route } from '@playwright/test';
 
 export const API = 'http://127.0.0.1:54399';
 
-export interface Account { id: string; email: string; password: string; name: string; businessId: string; company: string; role: 'owner' | 'staff' | 'accountant' }
+export interface Account { id: string; email: string; password: string; name: string; businessId: string; company: string; role: 'owner' | 'staff' | 'accountant'; product?: 'suite' | 'shop' }
 
 export const ALICE: Account = { id: '11111111-1111-4111-8111-111111111111', email: 'alice@example.test', password: 'alice-password', name: 'Alice', businessId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', company: 'Alice Traders', role: 'owner' };
 export const BOB: Account = { id: '22222222-2222-4222-8222-222222222222', email: 'bob@example.test', password: 'bob-password', name: 'Bob', businessId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', company: 'Bob Fisheries', role: 'owner' };
@@ -132,7 +132,7 @@ export class MockSupabase {
       if (custom !== undefined) return json(200, custom);
       return json(200, this.defaultRpc(fn, who, body as Record<string, unknown>));
     }
-    if (t === 'business_members') return json(200, [{ business_id: who.businessId, role: who.role, businesses: { name: who.company } }]);
+    if (t === 'business_members') return json(200, [{ business_id: who.businessId, role: who.role, businesses: { name: who.company, product: who.product ?? 'suite' } }]);
     if (t === 'businesses') return json(200, company(who));
     if (t === 'profiles') return json(200, []);
     if (t.startsWith('items') && req.method() === 'POST') {
@@ -170,7 +170,7 @@ export class MockSupabase {
     const s = this.subscription(x);
     return { userId: x.id, email: x.email, createdAt: '2026-01-01T00:00:00Z', emailConfirmedAt: '2026-01-01T00:00:00Z', state: s.state, plan: s.plan,
       trialStartedAt: s.trialStartedAt, trialEndsAt: s.trialEndsAt, paidStartedAt: s.paidStartedAt, paidUntil: s.paidUntil,
-      suspendedAt: null, suspendedReason: '', businesses: 1 };
+      suspendedAt: null, suspendedReason: '', businesses: 1, product: x.product ?? 'suite' };
   }
 
   private defaultRpc(fn: string, a: Account, body: Record<string, unknown>): unknown {
@@ -198,8 +198,17 @@ export class MockSupabase {
       case 'save_credit_note': return { id: '88888888-8888-4888-8888-888888888888', number: 'CN-0001' };
       case 'party_statement': return { opening: 0, pageOpening: 0, closing: 1180, count: 1, rows: [{ key: bill(a, 1).id, date: '2026-06-15', type: 'Sale', ref: 'INV-0001', bill: 1180, paid: 0, balance: 1180 }] };
       case 'platform_admin_status': return this.adminStatus[a.id] ?? 'none';
-      case 'admin_overview': return { customers: 2, trial: 1, pro: 1, expired: 0, suspended: 0, serverTime: '2026-12-10T10:00:00Z' };
-      case 'admin_customers': return { rows: this.accounts.map((x) => this.adminRow(x)), count: this.accounts.length };
+      case 'admin_overview': {
+        const counts = (p: 'suite' | 'shop') => {
+          const xs = this.accounts.filter((x) => (x.product ?? 'suite') === p).map((x) => this.subscription(x).state);
+          return { customers: xs.length, trial: xs.filter((s) => s === 'trial').length, pro: xs.filter((s) => s === 'pro').length, expired: 0, suspended: 0 };
+        };
+        return { customers: 2, trial: 1, pro: 1, expired: 0, suspended: 0, serverTime: '2026-12-10T10:00:00Z', byProduct: { suite: counts('suite'), shop: counts('shop') } };
+      }
+      case 'admin_customers': {
+        const xs = this.accounts.filter((x) => !body.p_product || body.p_product === 'all' || (x.product ?? 'suite') === body.p_product);
+        return { rows: xs.map((x) => this.adminRow(x)), count: xs.length };
+      }
       case 'admin_customer': {
         const x = this.accounts.find((y) => y.id === body.p_user) ?? a;
         return { ...this.adminRow(x), lastSignInAt: null, mfaEnabled: false, businessNames: [{ name: x.company, createdAt: '2026-01-01T00:00:00Z' }], payments: [], actions: [] };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { APP_NAME } from '@/lib/config';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -174,9 +175,9 @@ export default function Sidebar({ active, onChange, open, onClose, onLogout }: S
         } flex flex-col`}
       >
         <div className="px-4 md:px-0 lg:px-4 h-14 flex items-center gap-2.5 md:justify-center lg:justify-start border-b border-white/15">
-          <img src="/logo-light.png" alt="KARVEX" className="h-10 w-10 shrink-0 object-contain" />
+          <img src="/logo-light.png" alt={APP_NAME} className="h-10 w-10 shrink-0 object-contain" />
           <div className="md:hidden lg:block">
-            <p className="text-white font-semibold text-sm leading-tight">KARVEX</p>
+            <p className="text-white font-semibold text-sm leading-tight">{APP_NAME}</p>
           </div>
         </div>
 
