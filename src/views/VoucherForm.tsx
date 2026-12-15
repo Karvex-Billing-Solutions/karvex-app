@@ -51,6 +51,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
   const saveItem = useSave('item', (b, form: ItemForm) => api.saveItem(b, undefined, form));
   /** Purchases only: an item typed into the bill, created in Inventory with 0 stock when added. */
   const [newItem, setNewItem] = useState<ItemForm | null>(null);
+  /** The bill line the new item replaces; null adds a new line. */
+  const [newItemLine, setNewItemLine] = useState<number | null>(null);
+  const NEW_ITEM = '__new__';
   const blankItem = (): ItemForm => ({ name: '', sku: '', hsn: '', unit: 'Nos', purchasePrice: 0, salePrice: 0, gstRate: 5, stock: 0, reorderLevel: 0 });
   const eligibleParties = (partiesQ.data ?? []).filter((p) => p.type === partyType);
 
@@ -138,7 +141,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
     const first = items[0];
     if (!first) {
       if (itemsQ.isPending) { notify('Items are still loading', 'error'); return; }
-      if (!isSale) { setNewItem(blankItem()); return; }
+      if (!isSale) { setNewItemLine(null); setNewItem(blankItem()); return; }
       notify('Add items in Inventory first', 'error'); return;
     }
     setLines([...lines, newLine(first.id)!]);
@@ -154,13 +157,15 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
     if (items.some((i) => i.name.trim().toLowerCase() === form.name.toLowerCase())) { notify('An item with this name already exists. Pick it from the list.', 'error'); return; }
     try {
       const id = await saveItem.mutateAsync(form);
-      setLines((ls) => [...ls, { itemId: id, name: form.name, hsn: form.hsn, unit: form.unit, qty: 1, price: form.purchasePrice, gstRate: form.gstRate, discount: 0, cost: 0 }]);
+      const line: SaleLine = { itemId: id, name: form.name, hsn: form.hsn, unit: form.unit, qty: 1, price: form.purchasePrice, gstRate: form.gstRate, discount: 0, cost: 0 };
+      setLines((ls) => newItemLine !== null && ls[newItemLine] ? ls.map((l, i) => (i === newItemLine ? { ...line, qty: l.qty || 1 } : l)) : [...ls, line]);
       setNewItem(null);
       notify(`${form.name} added to Inventory`, 'success');
     } catch (e) { notify(api.friendlyError(e).message, 'error'); }
   });
   const removeLine = (idx: number) => setLines(lines.filter((_, i) => i !== idx));
   const onItemChange = (idx: number, itemId: string) => {
+    if (itemId === NEW_ITEM) { setNewItemLine(idx); setNewItem(blankItem()); return; }
     const l = newLine(itemId);
     if (l) updateLine(idx, { ...l, qty: lines[idx].qty });
   };
@@ -483,6 +488,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                       <select className={inputClass} value={l.itemId} onChange={(e) => onItemChange(idx, e.target.value)}>
                         {!known && <option value={l.itemId}>{l.name}</option>}
                         {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                        {!isSale && <option value={NEW_ITEM}>+ New item…</option>}
                       </select>
                       <p className={`text-[11px] mt-0.5 ${short ? 'text-red-700 font-medium' : 'text-slate-500'}`}>
                         {l.hsn && `HSN ${l.hsn} · `}{isSale ? `${avail} ${l.unit} in stock` : l.unit}
@@ -529,16 +535,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           </div>
         )}
 
-        <div className="mt-3 flex items-center gap-4">
-          <button onClick={addLine} className="flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
-            <Plus className="h-4 w-4" /> Add item
-          </button>
-          {!isSale && !newItem && (
-            <button onClick={() => setNewItem(blankItem())} className="flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
-              <Plus className="h-4 w-4" /> New item
-            </button>
-          )}
-        </div>
+        <button onClick={addLine} className="mt-3 flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium hover:underline">
+          <Plus className="h-4 w-4" /> Add item
+        </button>
 
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
           <div className="rounded-md bg-slate-50 border border-slate-200 p-3"><p className="text-xs text-slate-600">Taxable</p><p className="font-semibold text-slate-800">{formatINR(totals.taxable)}</p>

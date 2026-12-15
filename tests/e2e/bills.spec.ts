@@ -148,4 +148,13 @@ test('a purchase can be entered with an empty inventory by adding a new item in 
   await expect(page.getByRole('combobox').filter({ hasText: 'Rice 25kg bag' })).toBeVisible();
   const created = api.calls.find((c) => c.method === 'POST' && c.path.startsWith('/rest/v1/items'))!.body as Record<string, unknown>;
   expect(created).toMatchObject({ name: 'Rice 25kg bag', stock: 0, purchase_price: 1200 });
+  // With items in stock there is still one "Add item" button; a new item comes from the line's list.
+  await expect(page.getByRole('button', { name: 'New item' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await page.getByRole('combobox').filter({ hasText: 'Rice 25kg bag' }).last().selectOption('__new__');
+  await page.getByLabel(/Item name/).fill('Sugar 50kg bag');
+  await page.getByRole('button', { name: 'Add to bill' }).click();
+  await expect(page.getByText('Sugar 50kg bag added to Inventory')).toBeVisible();
+  const chosen = await page.locator('tbody tr td:first-child select').evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).selectedOptions[0]?.text));
+  expect(chosen).toEqual(['Rice 25kg bag', 'Sugar 50kg bag']);
 });
