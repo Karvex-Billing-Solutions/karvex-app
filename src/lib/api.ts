@@ -52,6 +52,11 @@ export function friendlyError(input: unknown): ApiError {
   }
   if (code === '22P02' || code === '22003') return new ApiError('Some values are not valid numbers or dates.', code);
   if (code.startsWith('5') || code === '57014') return new ApiError('The server is busy. Please try again in a moment.', code);
+  // Deleting a bill whose goods were already sold (or, for a sale, already returned to stock elsewhere).
+  const short = /^Cannot (?:cancel|delete) (\S+)\. Not enough stock for (.+): only (\S+) (\S*) available/.exec(msg);
+  if (short) {
+    return new ApiError(`Cannot delete ${short[1]}: some ${short[2]} from this bill has already been sold (only ${short[3]} ${short[4]} left in stock). Edit the bill instead, or delete those sales first.`, code);
+  }
   // Messages raised by our own database functions are already written for people.
   return new ApiError(msg && !raw ? msg : 'Something went wrong. Please try again.', code);
 }
@@ -127,7 +132,7 @@ const billRowSchema = z.object({
 });
 
 const lineSchema = z.object({
-  itemId: z.string(), name: text, hsn: text, unit: text, qty: num, price: num, discount: num, gstRate: num, cost: num,
+  itemId: z.string().nullable().transform((v) => v ?? ''), name: text, hsn: text, unit: text, qty: num, price: num, discount: num, gstRate: num, cost: num,
   taxable: num, tax: num, amount: num,
 });
 
