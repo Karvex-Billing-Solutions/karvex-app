@@ -12,7 +12,7 @@ import { clearDraft, loadDraft, saveDraft } from '@/lib/drafts';
 import * as api from '@/lib/api';
 import { useBills, useItemOptions, usePartyOptions, useSave } from '@/lib/queries';
 import { useBusiness } from '@/store/session';
-import { Plus, Trash2, ShoppingCart, Receipt, Pencil, Search, Printer, IndianRupee, Ban, Undo2 } from 'lucide-react';
+import { Plus, Trash2, ShoppingCart, Receipt, Pencil, Search, Printer, IndianRupee, Undo2 } from 'lucide-react';
 import { CreditNoteModal, CreditNotesCard } from '@/components/CreditNotes';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
@@ -27,6 +27,8 @@ interface VoucherFormProps {
   kind: 'Sale' | 'Purchase';
 }
 
+/** A cancelled bill is shown to users as deleted; it stays on record for GST. */
+const statusLabel = (s: string) => (s === 'Cancelled' ? 'Deleted' : s);
 const PAGE = 50;
 
 interface Draft {
@@ -222,10 +224,10 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
 
   const cancelVoucher = async (v: BillRow) => {
     const reason = await ask({
-      title: `Cancel ${v.number}?`,
-      message: `The bill stays on record marked Cancelled, its number is not reused, and stock is restored. The amount ${paidLabel.toLowerCase()} with the bill is cancelled; other payments stay on the ${partyType.toLowerCase()}'s account.`,
-      confirmLabel: 'Cancel bill',
-      inputLabel: 'Reason for cancelling',
+      title: `Delete ${v.number}?`,
+      message: `Stock is restored and the amount ${paidLabel.toLowerCase()} with this bill is reversed; other payments stay on the ${partyType.toLowerCase()}'s account. For GST records the bill is kept under the Deleted filter and its number is not reused.`,
+      confirmLabel: 'Delete',
+      inputLabel: 'Reason for deleting',
       placeholder: 'e.g. Wrong party selected',
       required: true,
     });
@@ -233,7 +235,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
     await run(async () => {
       try {
         await cancelBill.mutateAsync({ id: v.id, reason });
-        notify(`${v.number} cancelled`, 'info');
+        notify(`${v.number} deleted`, 'info');
       } catch (e) {
         notify(api.friendlyError(e).message, 'error');
       }
@@ -282,7 +284,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
     const all = await api.listAllBills(businessId, { kind, search, status: statusFilter });
     return {
       title: isSale ? 'Sales' : 'Purchases',
-      subtitle: [search && `Search "${search}"`, statusFilter !== 'All' && `Status: ${statusFilter}`].filter(Boolean).join(' · ') || undefined,
+      subtitle: [search && `Search "${search}"`, statusFilter !== 'All' && `Status: ${statusLabel(statusFilter)}`].filter(Boolean).join(' · ') || undefined,
       filename: isSale ? 'sales' : 'purchases',
       tables: [{
         name: isSale ? 'Sales' : 'Purchases',
@@ -334,7 +336,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
               <input value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} placeholder="Search bills..." className={`${inputClass} pl-9`} />
             </div>
             <select aria-label="Status" className={`${inputClass} !w-auto`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'All' | BillStatus)}>
-              {(['All', 'Unpaid', 'Partial', 'Overdue', 'Paid', 'Cancelled'] as const).map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
+              {(['All', 'Unpaid', 'Partial', 'Overdue', 'Paid', 'Cancelled'] as const).map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : statusLabel(s)}</option>)}
             </select>
             <ExportButtons build={exportDoc} />
             {canWrite && (
@@ -378,7 +380,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                     <td className="text-right text-slate-600">{v.boxes || '—'}</td>
                     <td className="text-right font-semibold text-slate-900">{formatINR(v.total)}</td>
                     <td className="text-right text-slate-700">{active && v.balance > 0 ? formatINR(v.balance) : '—'}</td>
-                    <td><span className={`pill ${statusStyles[v.status]}`} title={v.cancelReason || undefined}>{v.status}</span></td>
+                    <td><span className={`pill ${statusStyles[v.status]}`} title={v.cancelReason || undefined}>{statusLabel(v.status)}</span></td>
                     <td>
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => print(v)} disabled={busy} title="Print" aria-label={`Print ${v.number}`} className="icon-btn"><Printer className="h-4 w-4" /></button>
@@ -392,7 +394,7 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
                         {canWrite && active && !v.credited && (
                           <>
                             <button onClick={() => startEdit(v)} disabled={busy} title="Edit" aria-label={`Edit ${v.number}`} className="icon-btn"><Pencil className="h-4 w-4" /></button>
-                            <button onClick={() => cancelVoucher(v)} disabled={busy} title="Cancel bill" aria-label={`Cancel ${v.number}`} className="icon-btn icon-btn-danger"><Ban className="h-4 w-4" /></button>
+                            <button onClick={() => cancelVoucher(v)} disabled={busy} title="Delete" aria-label={`Delete ${v.number}`} className="icon-btn icon-btn-danger"><Trash2 className="h-4 w-4" /></button>
                           </>
                         )}
                       </div>

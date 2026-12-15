@@ -75,15 +75,15 @@ test('an unsaved bill survives a page refresh', async ({ page }) => {
   await expect(page.getByPlaceholder('Optional')).toHaveValue('deliver before noon');
 });
 
-test('cancelling an invoice requires a reason and sends it', async ({ page }) => {
+test('deleting an invoice requires a reason and keeps it on record', async ({ page }) => {
   const api = new MockSupabase();
   await openSales(page, api);
-  await page.getByRole('button', { name: 'Cancel INV-0001' }).click();
+  await page.getByRole('button', { name: 'Delete INV-0001' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Cancel bill' })).toBeDisabled();
-  await dialog.getByLabel('Reason for cancelling').fill('Wrong party');
-  await dialog.getByRole('button', { name: 'Cancel bill' }).click();
-  await expect(page.getByText('INV-0001 cancelled')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+  await dialog.getByLabel('Reason for deleting').fill('Wrong party');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('INV-0001 deleted')).toBeVisible();
   const call = api.calls.find((c) => c.path.includes('/rpc/cancel_voucher'))!;
   expect(call.body).toMatchObject({ p_reason: 'Wrong party' });
   expect(api.count('delete')).toBe(0);
@@ -115,7 +115,7 @@ test('accountants see records but no buttons to change them', async ({ page }) =
   await page.getByRole('button', { name: 'Sales', exact: true }).first().click();
   await expect(page.getByText('INV-0001')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New Sale' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Cancel INV-0001' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete INV-0001' })).toHaveCount(0);
 });
 
 test('the app loads no third-party scripts, fonts or images', async ({ page }) => {
