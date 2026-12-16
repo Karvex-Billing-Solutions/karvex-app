@@ -3,7 +3,8 @@
 export type PayMode = 'Cash' | 'UPI' | 'Bank' | 'Cheque';
 export type VoucherKind = 'Sale' | 'Purchase';
 export type PartyType = 'Customer' | 'Supplier';
-export type Role = 'owner' | 'staff' | 'accountant';
+/** counter: billing-only login of a KARVEX Shop business (it signs in on the Shop website). */
+export type Role = 'owner' | 'staff' | 'accountant' | 'counter';
 export type BillStatus = 'Paid' | 'Partial' | 'Unpaid' | 'Overdue' | 'Cancelled';
 
 export const PAY_MODES: PayMode[] = ['Cash', 'UPI', 'Bank', 'Cheque'];

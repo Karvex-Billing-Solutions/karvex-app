@@ -164,7 +164,7 @@ const rpc = (fn: string, args: Record<string, unknown>) => run(db().rpc(fn, args
 export async function listMemberships(userId: string): Promise<Membership[]> {
   const rows = await run(db().from('business_members').select('business_id, role, businesses(name, product)').eq('user_id', userId));
   return parse(z.array(z.object({
-    businessId: z.string(), role: z.enum(['owner', 'staff', 'accountant']),
+    businessId: z.string(), role: z.enum(['owner', 'staff', 'accountant', 'counter']),
     businesses: z.object({ name: text, product: productSchema }).nullable(),
   })), rows).map((r) => ({ businessId: r.businessId, role: r.role, name: r.businesses?.name ?? '', product: r.businesses?.product ?? 'suite' }));
 }
