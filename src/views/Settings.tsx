@@ -9,6 +9,7 @@ import { STATES, stateFromGstin } from '@/lib/gst';
 import { todayISO } from '@/lib/format';
 import { companyError } from '@/lib/validation';
 import { useBusy } from '@/lib/useBusy';
+import { logoFromFile } from '@/lib/logo';
 import { Settings as SettingsIcon, Database, Building2, Download } from 'lucide-react';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -35,6 +36,12 @@ export default function Settings() {
         notify(api.friendlyError(e).message, 'error');
       }
     });
+  };
+
+  const pickLogo = async (file: File | undefined) => {
+    if (!file) return;
+    try { set({ logo: await logoFromFile(file) }); }
+    catch (e) { notify(e instanceof Error ? e.message : 'This picture could not be used.', 'error'); }
   };
 
   const exportBackup = () => run(async () => {
@@ -85,6 +92,25 @@ export default function Settings() {
           <div>
             <h3 className="card-title mb-1">Company Information</h3>
             <p className="text-xs text-slate-500">Printed on your invoices. Your state decides whether CGST + SGST or IGST applies.{isOwner ? '' : ' Only the owner can change these details.'}</p>
+          </div>
+          <div>
+            <p className="field-label">Logo (printed on your bills)</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {form.logo
+                ? <img src={form.logo} alt="Your logo" className="h-14 max-w-[12rem] object-contain rounded-md border border-slate-200 bg-white p-1" />
+                : <span className="text-sm text-slate-500">No logo yet</span>}
+              {isOwner && (
+                <>
+                  <label className="btn btn-secondary cursor-pointer">
+                    {form.logo ? 'Change logo' : 'Upload logo'}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+                      onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
+                  </label>
+                  {form.logo && <button type="button" onClick={() => set({ logo: '' })} className="btn btn-secondary">Remove</button>}
+                </>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-1">PNG, JPG or WebP. Click "Save Company Details" to keep it.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field required label="Company Name"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>

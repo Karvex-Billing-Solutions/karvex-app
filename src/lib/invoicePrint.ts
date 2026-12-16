@@ -5,6 +5,7 @@ import { printDocument } from './exporter';
 import { formatAmount, fmtDay, round2 } from './format';
 import { amountInWords, stateName } from './gst';
 import { lineAmounts } from './voucher';
+import { isLogo } from './logo';
 
 type Voucher = BillDetail;
 type PrintParty = Pick<Party, 'address' | 'city' | 'state' | 'phone' | 'gstin'>;
@@ -122,6 +123,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
   .grid > div { padding: 8px 10px; }
   .grid > div + div { border-left: 1px solid #334155; }
   .co { font-size: 16px; font-weight: 700; margin-bottom: 3px; }
+  .logo { display: block; max-height: 60px; max-width: 200px; object-fit: contain; margin-bottom: 6px; }
   .h { font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: #475569; font-weight: 700; margin-bottom: 3px; }
   .pname { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
   .meta td { padding: 1px 0; border: 0; }
@@ -150,7 +152,7 @@ export function invoiceHtml(v: Voucher, company: Company, party: PrintParty | un
 ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cancelReason)}` : ''}</div>` : ''}
 <div class="title">${title}</div>
 <div class="grid">
-  <div><div class="co">${esc(company.name || 'Your Company')}</div>${companyLines.map((l) => `<div>${l}</div>`).join('')}</div>
+  <div>${isLogo(company.logo) ? `<img class="logo" src="${company.logo}" alt="">` : ''}<div class="co">${esc(company.name || 'Your Company')}</div>${companyLines.map((l) => `<div>${l}</div>`).join('')}</div>
   <div><table class="meta">${meta.map(([k, val]) => `<tr><td>${esc(k)}</td><td><b>${esc(val)}</b></td></tr>`).join('')}</table></div>
 </div>
 <div class="grid" style="border-top:0">
@@ -180,7 +182,7 @@ ${cancelled ? `<div class="void">CANCELLED${v.cancelReason ? ` — ${esc(v.cance
     ${isSale || credit ? `<div class="sign">For ${esc(company.name || 'Your Company')}<br><br><br><span class="muted">Authorised Signatory</span></div>` : ''}
   </div>
 </div>
-<p class="muted" style="text-align:center;margin-top:8px;font-size:9px">This is a computer-generated document.</p>
+<p class="muted" style="text-align:center;margin-top:8px;font-size:9px">This is a computer-generated document. · Powered by KARVEX</p>
 </body></html>`;
 }
 

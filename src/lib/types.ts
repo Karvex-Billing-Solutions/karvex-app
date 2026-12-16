@@ -24,6 +24,8 @@ export interface Company {
   terms: string;
   salePrefix: string;
   purchasePrefix: string;
+  /** Small image data URL printed on bills; '' when none. */
+  logo: string;
   updatedAt: string;
 }
 

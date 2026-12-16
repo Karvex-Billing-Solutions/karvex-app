@@ -9,7 +9,7 @@ import { todayISO } from '@/lib/format';
 const company: Company = {
   name: 'Sharma Traders', gstin: '27ABCDE1234F1Z5', address: '1 MG Road', city: 'Pune', state: '27', pincode: '411001',
   phone: '+91 98765 43210', email: 'accounts@sharma.in', bankName: 'SBI', accountNumber: '12345678901', ifsc: 'SBIN0001234',
-  upiId: 'sharma.traders@okaxis', terms: '', salePrefix: 'INV-', purchasePrefix: 'PUR/',
+  upiId: 'sharma.traders@okaxis', terms: '', salePrefix: 'INV-', purchasePrefix: 'PUR/', logo: '',
 } as Company;
 
 const party: PartyForm = {

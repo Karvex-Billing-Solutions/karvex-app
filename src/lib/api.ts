@@ -110,7 +110,7 @@ const mode = z.enum(['Cash', 'UPI', 'Bank', 'Cheque']);
 const companySchema = z.object({
   name: text, gstin: text, address: text, city: text, state: text, pincode: text, phone: text, email: text,
   bankName: text, accountNumber: text, ifsc: text, upiId: text, terms: text, salePrefix: text, purchasePrefix: text,
-  updatedAt: text,
+  logo: text, updatedAt: text,
 });
 
 const itemSchema = z.object({
@@ -183,7 +183,7 @@ export async function updateCompany(businessId: string, c: Company): Promise<Com
   const data = await run(db().from('businesses').update({
     name: c.name, gstin: c.gstin, address: c.address, city: c.city, state: c.state, pincode: c.pincode, phone: c.phone,
     email: c.email, bank_name: c.bankName, account_number: c.accountNumber, ifsc: c.ifsc, upi_id: c.upiId, terms: c.terms,
-    sale_prefix: c.salePrefix, purchase_prefix: c.purchasePrefix,
+    sale_prefix: c.salePrefix, purchase_prefix: c.purchasePrefix, logo: c.logo,
   }).eq('id', businessId).eq('updated_at', c.updatedAt).select('*').maybeSingle());
   if (!data) throw new ApiError('These details were changed by someone else, or you cannot edit them. Discard your changes to see the latest.');
   return parse(companySchema, data);
