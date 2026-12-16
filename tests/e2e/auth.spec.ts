@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALICE, BOB, MockSupabase, signIn } from './mock';
+import { ALICE, BOB, MockSupabase, signIn, type Account } from './mock';
 
 const APP = 'http://127.0.0.1:4173';
 
@@ -87,6 +87,17 @@ test('an ended session returns to sign-in with a notice', async ({ page }) => {
   await page.getByRole('button', { name: 'Sales', exact: true }).first().click();
   await expect(page.getByText('Your session has ended. Please sign in again.')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('an account signed up on the KARVEX Shop website, with no business yet, cannot set up a business here', async ({ page }) => {
+  const viaShop: Account = { ...ALICE, signedUpFor: 'shop' };
+  const api = new MockSupabase([viaShop]);
+  api.noBusiness = true;
+  await api.install(page);
+  await page.goto(APP);
+  await signIn(page, viaShop);
+  await expect(page.getByText(/^This account was created for /)).toBeVisible();
+  await expect(page.getByText('Set up your business')).toHaveCount(0);
 });
 
 test('switching accounts never shows the previous account\'s records', async ({ page }) => {

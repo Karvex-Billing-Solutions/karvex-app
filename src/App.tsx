@@ -289,6 +289,19 @@ function CloudRoot() {
       </Centered>
     );
   }
+  // Signed up on the other website (e.g. the confirmation link opened here): do not set up a business on the
+  // wrong product; send the owner back to the website they signed up on.
+  const signedUpFor = (user.user_metadata as { product?: string } | undefined)?.product;
+  if (memberships.data.length === 0 && (signedUpFor === 'suite' || signedUpFor === 'shop') && signedUpFor !== PRODUCT) {
+    const other = PRODUCT_NAMES[signedUpFor];
+    return (
+      <Centered>
+        <p className="text-sm font-semibold text-slate-900">This account was created for {other}</p>
+        <p className="text-sm text-slate-600">Your email is confirmed. Please sign in on the {other} website to set up your shop. For help, write to {SUPPORT_EMAIL}.</p>
+        <div className="flex justify-center"><button className="btn btn-secondary" onClick={signOut}>Sign out</button></div>
+      </Centered>
+    );
+  }
   if (memberships.data.length === 0) {
     return (
       <CreateBusinessScreen

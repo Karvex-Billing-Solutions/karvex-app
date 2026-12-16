@@ -4,7 +4,7 @@ import type { Page, Route } from '@playwright/test';
 
 export const API = 'http://127.0.0.1:54399';
 
-export interface Account { id: string; email: string; password: string; name: string; businessId: string; company: string; role: 'owner' | 'staff' | 'accountant'; product?: 'suite' | 'shop' }
+export interface Account { id: string; email: string; password: string; name: string; businessId: string; company: string; role: 'owner' | 'staff' | 'accountant'; product?: 'suite' | 'shop'; signedUpFor?: 'suite' | 'shop' }
 
 export const ALICE: Account = { id: '11111111-1111-4111-8111-111111111111', email: 'alice@example.test', password: 'alice-password', name: 'Alice', businessId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', company: 'Alice Traders', role: 'owner' };
 export const BOB: Account = { id: '22222222-2222-4222-8222-222222222222', email: 'bob@example.test', password: 'bob-password', name: 'Bob', businessId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', company: 'Bob Fisheries', role: 'owner' };
@@ -14,7 +14,7 @@ const jwt = (a: Account, exp: number) => `${b64({ alg: 'HS256', typ: 'JWT' })}.$
 
 const user = (a: Account) => ({
   id: a.id, aud: 'authenticated', role: 'authenticated', email: a.email, email_confirmed_at: '2026-01-01T00:00:00Z',
-  app_metadata: { provider: 'email' }, user_metadata: { name: a.name }, factors: [], created_at: '2026-01-01T00:00:00Z',
+  app_metadata: { provider: 'email' }, user_metadata: { name: a.name, ...(a.signedUpFor ? { product: a.signedUpFor } : {}) }, factors: [], created_at: '2026-01-01T00:00:00Z',
 });
 
 const session = (a: Account) => {
@@ -55,6 +55,7 @@ export class MockSupabase {
   offline = false;
   /** Start with an empty inventory; items created through the app are kept here. */
   noItems = false;
+  noBusiness = false;
   createdItems: Record<string, unknown>[] = [];
   /** KARVEX plan state per account id (default: an active trial with 2 days 5 hours left). */
   license: Record<string, 'trial' | 'pro' | 'expired' | 'suspended' | 'none'> = {};
@@ -132,6 +133,7 @@ export class MockSupabase {
       if (custom !== undefined) return json(200, custom);
       return json(200, this.defaultRpc(fn, who, body as Record<string, unknown>));
     }
+    if (t === 'business_members' && this.noBusiness) return json(200, []);
     if (t === 'business_members') return json(200, [{ business_id: who.businessId, role: who.role, businesses: { name: who.company, product: who.product ?? 'suite' } }]);
     if (t === 'businesses') return json(200, company(who));
     if (t === 'profiles') return json(200, []);
