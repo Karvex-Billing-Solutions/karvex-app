@@ -56,6 +56,9 @@ Deno.serve(async (req) => {
   const { data: me } = await admin.from('business_members').select('role')
     .eq('business_id', businessId).eq('user_id', who.user.id).maybeSingle();
   if (me?.role !== 'owner') return fail(403, 'Only the owner can manage counter logins.');
+  // Counter logins are a KARVEX Shop feature only.
+  const { data: biz } = await admin.from('businesses').select('product').eq('id', businessId).single();
+  if (biz?.product !== 'shop') return fail(403, 'Counter logins are available in KARVEX Shop only.');
 
   const password = String(body.password ?? '');
   const passwordProblem = password.length < 8 ? 'The password needs at least 8 characters.'
@@ -78,14 +81,13 @@ Deno.serve(async (req) => {
     const { count } = await admin.from('business_members').select('user_id', { count: 'exact', head: true })
       .eq('business_id', businessId).eq('role', 'counter');
     if ((count ?? 0) >= MAX_COUNTERS) return fail(400, `A shop can have at most ${MAX_COUNTERS} counter logins.`);
-    const { data: biz } = await admin.from('businesses').select('product').eq('id', businessId).single();
 
     const { data: created, error } = await admin.auth.admin.createUser({
       email: `${username}@${COUNTER_DOMAIN}`,
       password,
       email_confirm: true,
       app_metadata: { kind: 'counter' },
-      user_metadata: { name: username, product: biz?.product ?? 'shop' },
+      user_metadata: { name: username, product: 'shop' },
     });
     if (error || !created.user) {
       const taken = /already|registered|exists/i.test(error?.message ?? '');
