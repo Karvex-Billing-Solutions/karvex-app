@@ -212,7 +212,7 @@ export function CreateBusinessScreen({ onCreated, onSignOut }: { onCreated: (id:
   };
 
   return (
-    <Frame title={PRODUCT === 'shop' ? 'Set up your shop' : 'Set up your business'} subtitle={PRODUCT === 'shop' ? 'You can add your address and logo in Settings next.' : 'You can add GSTIN, address and bank details in Settings next.'}>
+    <Frame title="Set up your business" subtitle="You can add GSTIN, address and bank details in Settings next.">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input icon={Building2} label="Business name" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sharma Seafoods" />
         {error && <Message tone="error">{error}</Message>}

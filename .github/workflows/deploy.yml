@@ -10,18 +10,12 @@ on:
         required: true
         type: choice
         options: [staging, production]
-      product:
-        description: KARVEX (suite) or KARVEX Shop (shop)
-        required: true
-        default: suite
-        type: choice
-        options: [suite, shop]
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ inputs.product }}-${{ inputs.target }}
+  group: deploy-${{ inputs.target }}
   cancel-in-progress: false
 
 jobs:
@@ -43,11 +37,9 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_APP_ENV: ${{ inputs.target }}
-          VITE_PRODUCT: ${{ inputs.product }}
         run: npm run build
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_ENV: ${{ inputs.product == 'shop' && format('shop-{0}', inputs.target) || inputs.target }}
-        run: npx wrangler deploy --env "$WRANGLER_ENV" --message "${{ github.sha }}"
+        run: npx wrangler deploy --env ${{ inputs.target }} --message "${{ github.sha }}"

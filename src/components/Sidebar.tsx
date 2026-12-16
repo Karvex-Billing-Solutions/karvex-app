@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { APP_NAME, IS_SHOP } from '@/lib/config';
+import { APP_NAME } from '@/lib/config';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -62,15 +62,6 @@ const mainNav: NavItem[] = [
   { key: 'ledger', label: 'Ledger', icon: BookOpen },
   { key: 'reports', label: 'Reports', icon: BarChart3 },
   { key: 'pnl', label: 'Profit & Loss', icon: IndianRupee },
-];
-
-// KARVEX Shop: only what a small shop uses.
-const shopNav: NavItem[] = [
-  { key: 'dashboard', label: 'Home', icon: LayoutDashboard },
-  { key: 'sales', label: 'Billing', icon: ShoppingCart },
-  { key: 'inventory', label: 'Items', icon: Package },
-  { key: 'expenses', label: 'Expenses', icon: TrendingUp },
-  { key: 'pnl', label: 'Reports', icon: BarChart3 },
 ];
 
 const secondaryNav: NavItem[] = [
@@ -192,10 +183,10 @@ export default function Sidebar({ active, onChange, open, onClose, onLogout }: S
 
         <nav className="flex-1 px-2 py-3 overflow-y-auto">
           <p className={sectionLabel}>Main</p>
-          {navSection(IS_SHOP ? shopNav : mainNav)}
+          {navSection(mainNav)}
           <p className={`${sectionLabel} mt-5`}>Manage</p>
           <div className={sectionRule} />
-          {navSection(IS_SHOP ? secondaryNav.filter((n) => n.key === 'settings' || n.key === 'subscription') : secondaryNav)}
+          {navSection(secondaryNav)}
         </nav>
 
         <div className="px-2 py-2 border-t border-white/15">

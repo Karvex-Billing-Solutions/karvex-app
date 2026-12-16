@@ -7,7 +7,6 @@ import '@fontsource/inter/latin-600.css';
 import App from './App.tsx';
 import './index.css';
 import { initMonitoring } from './lib/monitoring';
-import { PRODUCT } from './lib/config';
 
 void initMonitoring();
 
@@ -17,8 +16,6 @@ document.addEventListener('wheel', (e) => {
   const el = document.activeElement;
   if (el instanceof HTMLInputElement && el.type === 'number' && e.target === el) el.blur();
 }, { passive: true });
-
-if (PRODUCT === 'shop') document.title = 'KARVEX Shop';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

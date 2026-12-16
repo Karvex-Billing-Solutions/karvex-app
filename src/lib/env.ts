@@ -19,8 +19,6 @@ const schema = z.object({
   turnstileSiteKey: z.string().optional(),
   sentryDsn: z.string().optional(),
   appEnv: z.enum(['development', 'staging', 'production', 'test']).default('development'),
-  // Which KARVEX product this website is: the full app (suite) or KARVEX Shop. Same code, separate deploys.
-  product: z.enum(['suite', 'shop']).default('suite'),
 }).refine((e) => (e.appEnv !== 'production' && e.appEnv !== 'staging') || !!e.turnstileSiteKey, {
   // A deployed copy without the CAPTCHA refuses to run rather than run without it.
   message: 'staging and production need VITE_TURNSTILE_SITE_KEY',
@@ -42,7 +40,6 @@ const parsed = schema.safeParse({
   turnstileSiteKey: import.meta.env.VITE_TURNSTILE_SITE_KEY || undefined,
   sentryDsn: import.meta.env.VITE_SENTRY_DSN || undefined,
   appEnv: import.meta.env.VITE_APP_ENV || undefined,
-  product: import.meta.env.VITE_PRODUCT || undefined,
 });
 
 /** Settings, or null when they are missing or unsafe. */

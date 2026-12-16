@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test": "vitest run",
     "test:db": "node scripts/db-test.mjs",
-    "test:e2e": "vite build --mode e2e --outDir dist-e2e && vite build --mode e2e-noconfig --outDir dist-e2e-noconfig && vite build --mode e2e-shop --outDir dist-e2e-shop && playwright test",
+    "test:e2e": "vite build --mode e2e --outDir dist-e2e && vite build --mode e2e-noconfig --outDir dist-e2e-noconfig && playwright test",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "deploy:staging": "npm run build && wrangler deploy --env staging",

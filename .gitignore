@@ -32,7 +32,6 @@ dist-ssr
 .cache/
 dist-e2e/
 dist-e2e-noconfig/
-dist-e2e-shop/
 test-results/
 playwright-report/
 coverage/

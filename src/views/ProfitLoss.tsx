@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { IS_SHOP } from '@/lib/config';
 import { formatINR, monthStart, round2, todayISO } from '@/lib/format';
 import Field, { inputClass } from '@/components/Field';
 import ExportButtons from '@/components/ExportButtons';
@@ -50,12 +49,12 @@ export default function ProfitLoss() {
           ],
           footer: ['Net Profit', data.netProfit],
         },
-        ...(IS_SHOP ? [] : [{
+        {
           name: 'GST Summary',
-          columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' as const }],
+          columns: [{ header: 'Particulars' }, { header: 'Amount', kind: 'money' }],
           rows: [['Output GST (collected on sales)', data.gstOut], ['Input GST (paid on purchases)', data.gstIn]],
           footer: ['Net GST Payable', round2(data.gstOut - data.gstIn)],
-        }]),
+        },
         {
           name: 'Margins',
           columns: [{ header: 'Particulars' }, { header: 'Percentage', kind: 'num' }],
@@ -93,7 +92,7 @@ export default function ProfitLoss() {
         <div className="card p-4">
           <p className="stat-label">Cost of Goods Sold</p>
           <p className="stat-value text-rose-700">{formatINR(data.cogs)}</p>
-          {!IS_SHOP && <p className="text-xs text-slate-500 mt-1">Purchases in range: {formatINR(data.purchases)}</p>}
+          <p className="text-xs text-slate-500 mt-1">Purchases in range: {formatINR(data.purchases)}</p>
         </div>
         <div className="stat border-slate-400">
           <p className="stat-label">Net Profit</p>
@@ -118,7 +117,7 @@ export default function ProfitLoss() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {!IS_SHOP && <div className="card p-4 pb-0">
+        <div className="card p-4 pb-0">
           <h4 className="text-sm font-semibold text-slate-900 mb-2">GST Summary (range)</h4>
           <Row label="Output GST (collected on sales)" value={data.gstOut} tone="pos" />
           <Row label="Input GST (paid on purchases)" value={data.gstIn} tone="neg" />
@@ -126,7 +125,7 @@ export default function ProfitLoss() {
             <span className="text-sm font-semibold text-slate-700">Net GST Payable</span>
             <span className="text-sm font-semibold text-amber-700">{formatINR(round2(data.gstOut - data.gstIn))}</span>
           </div>
-        </div>}
+        </div>
         <div className="card p-4">
           <h4 className="text-sm font-semibold text-slate-900 mb-2">Margins</h4>
           <Row label="Gross Margin" value={data.revenue ? (data.grossProfit / data.revenue) * 100 : 0} tone="muted" percent />
