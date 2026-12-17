@@ -13,7 +13,7 @@ import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
 import BusinessProvider from '@/store/BusinessProvider';
 import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
-import { supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
+import { emailLink, supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
 import { envError } from '@/lib/env';
 import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import { makeQueryClient } from '@/lib/queries';
@@ -168,6 +168,9 @@ function OfflineBanner() {
 const businessKey = (userId: string) => `karvex_business:${userId}`;
 
 /** Real accounts; each business's records are stored online and read through the database's access rules. */
+const EMAIL_CONFIRMED = 'Email confirmed. Now sign in with your email and password.';
+const LINK_EXPIRED = `This confirmation link has expired or was already used. If you cannot sign in, use "Forgot password?" or write to ${SUPPORT_EMAIL}.`;
+
 function CloudRoot() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -179,10 +182,26 @@ function CloudRoot() {
   const [notice, setNotice] = useState('');
   const signingOut = useRef(false);
   const lastUser = useRef<string | null>(null);
+  // The sign-in that the confirmation link starts on its own is not kept: the person signs in themselves.
+  const skipLinkSignIn = useRef(emailLink === 'confirmed');
 
   useEffect(() => {
     const auth = supabase!.auth;
     auth.getSession().then(({ data }) => {
+      skipLinkSignIn.current = false;
+      if (emailLink === 'confirmed') {
+        setNotice(EMAIL_CONFIRMED);
+        navigate('/', { replace: true });
+        if (data.session) { signingOut.current = true; auth.signOut({ scope: 'local' }); return; } // SIGNED_OUT then shows sign-in
+        setSession(null);
+        return;
+      }
+      if (emailLink === 'expired') {
+        setNotice(LINK_EXPIRED);
+        navigate('/', { replace: true });
+        setSession(data.session);
+        return;
+      }
       // Only a real reset link (PKCE code exchanged in this browser) opens the set-password screen.
       const isRecovery = takeRecovery() && !!data.session;
       if (window.location.pathname === '/reset-password' && !isRecovery) {
@@ -194,6 +213,7 @@ function CloudRoot() {
       setSession(data.session);
     });
     const { data } = auth.onAuthStateChange((event, s) => {
+      if (skipLinkSignIn.current && event === 'SIGNED_IN') { skipLinkSignIn.current = false; return; }
       // Another account in this browser must never see the previous account's cached records.
       const uid = s?.user.id ?? null;
       if (uid !== lastUser.current) {

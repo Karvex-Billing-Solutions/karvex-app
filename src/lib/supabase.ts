@@ -7,6 +7,22 @@ import { env } from './env';
  *
  * PKCE: sign-in links and password-reset links only work in the browser that asked for them.
  */
+/**
+ * What the address says about an email link, read before the client starts and tidies the address:
+ * 'confirmed' = the sign-up confirmation link was opened (Supabase has confirmed the email and sent the
+ * visitor back with a code), 'expired' = the link was refused (too old, or already used).
+ * A password-reset link comes back to /reset-password and is handled separately.
+ */
+export type EmailLink = 'confirmed' | 'expired' | null;
+function readEmailLink(): EmailLink {
+  if (typeof window === 'undefined' || window.location.pathname !== '/') return null;
+  const q = new URLSearchParams(`${window.location.search}&${window.location.hash.slice(1)}`);
+  if (q.get('error_code') || q.get('error')) return 'expired';
+  if (q.has('code') || q.get('type') === 'signup') return 'confirmed';
+  return null;
+}
+export const emailLink: EmailLink = readEmailLink();
+
 export const supabase: SupabaseClient | null = env
   ? createClient(env.supabaseUrl, env.supabaseKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },

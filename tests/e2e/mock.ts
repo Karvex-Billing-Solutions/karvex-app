@@ -52,6 +52,8 @@ export class MockSupabase {
   failRpc = new Map<string, { status: number; body: unknown }>();
   /** When true, every refresh is refused (the session was revoked). */
   refreshFails = false;
+  /** The account a sign-up confirmation code signs in (PKCE exchange); none = the code cannot be exchanged. */
+  exchangeCodeFor: Account | null = null;
   offline = false;
   /** Start with an empty inventory; items created through the app are kept here. */
   noItems = false;
@@ -102,6 +104,11 @@ export class MockSupabase {
       if (!a) return json(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
       this.current = a;
       return json(200, session(a));
+    }
+    if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
+      if (!this.exchangeCodeFor) return json(400, { code: 400, error_code: 'validation_failed', msg: 'code verifier could not be found' });
+      this.current = this.exchangeCodeFor;
+      return json(200, session(this.exchangeCodeFor));
     }
     if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {
       const b = body as { refresh_token: string };

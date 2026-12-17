@@ -52,6 +52,37 @@ test('sign-up with email confirmation shows the check-your-inbox message and doe
   expect(api.count('/rest/')).toBe(0);
 });
 
+test('the confirmation link says the email is confirmed and asks the person to sign in', async ({ page }) => {
+  const api = new MockSupabase();
+  api.exchangeCodeFor = ALICE; // the link also starts a sign-in on its own; it must not be kept
+  await api.install(page);
+  await page.goto(APP + '/?code=abc123');
+  await expect(page.getByText('Email confirmed. Now sign in with your email and password.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('');
+  // The person signs in themselves, and that sign-in is kept.
+  await signIn(page, ALICE);
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+});
+
+test('a confirmation link opened in another browser still says the email is confirmed', async ({ page }) => {
+  const api = new MockSupabase(); // the code cannot be exchanged here
+  await api.install(page);
+  await page.goto(APP + '/?code=abc123');
+  await expect(page.getByText('Email confirmed. Now sign in with your email and password.')).toBeVisible();
+  await signIn(page, ALICE);
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+});
+
+test('an expired or used confirmation link says so', async ({ page }) => {
+  const api = new MockSupabase();
+  await api.install(page);
+  await page.goto(APP + '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  await expect(page.getByText(/This confirmation link has expired or was already used/)).toBeVisible();
+  await expect(page.getByText('Email confirmed.')).toHaveCount(0);
+});
+
 test('password reset request shows a neutral message (no account enumeration)', async ({ page }) => {
   const api = new MockSupabase();
   await api.install(page);
