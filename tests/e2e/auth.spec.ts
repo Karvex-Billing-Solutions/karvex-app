@@ -64,6 +64,13 @@ test('the confirmation link says the email is confirmed and asks the person to s
   // The person signs in themselves, and that sign-in is kept.
   await signIn(page, ALICE);
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  // Moving around the app afterwards must never sign the person out again.
+  await page.getByRole('button', { name: 'Inventory', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Expenses', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByText('Email confirmed.')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/inventory');
 });
 
 test('a confirmation link opened in another browser still says the email is confirmed', async ({ page }) => {

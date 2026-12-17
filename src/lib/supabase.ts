@@ -21,7 +21,11 @@ function readEmailLink(): EmailLink {
   if (q.has('code') || q.get('type') === 'signup') return 'confirmed';
   return null;
 }
-export const emailLink: EmailLink = readEmailLink();
+const arrivedBy: EmailLink = readEmailLink();
+let emailLinkDone = false;
+/** The email link this page was opened with, until the app has dealt with it once. Later page changes inside the app never see it again. */
+export const pendingEmailLink = (): EmailLink => (emailLinkDone ? null : arrivedBy);
+export const finishEmailLink = () => { emailLinkDone = true; };
 
 export const supabase: SupabaseClient | null = env
   ? createClient(env.supabaseUrl, env.supabaseKey, {

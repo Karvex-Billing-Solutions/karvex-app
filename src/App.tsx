@@ -13,7 +13,7 @@ import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
 import BusinessProvider from '@/store/BusinessProvider';
 import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
-import { emailLink, supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
+import { finishEmailLink, pendingEmailLink, supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
 import { envError } from '@/lib/env';
 import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import { makeQueryClient } from '@/lib/queries';
@@ -183,20 +183,22 @@ function CloudRoot() {
   const signingOut = useRef(false);
   const lastUser = useRef<string | null>(null);
   // The sign-in that the confirmation link starts on its own is not kept: the person signs in themselves.
-  const skipLinkSignIn = useRef(emailLink === 'confirmed');
+  const skipLinkSignIn = useRef(pendingEmailLink() === 'confirmed');
 
   useEffect(() => {
     const auth = supabase!.auth;
     auth.getSession().then(({ data }) => {
       skipLinkSignIn.current = false;
-      if (emailLink === 'confirmed') {
+      const link = pendingEmailLink();
+      finishEmailLink(); // once only: this check runs again on every page change
+      if (link === 'confirmed') {
         setNotice(EMAIL_CONFIRMED);
         navigate('/', { replace: true });
         if (data.session) { signingOut.current = true; auth.signOut({ scope: 'local' }); return; } // SIGNED_OUT then shows sign-in
         setSession(null);
         return;
       }
-      if (emailLink === 'expired') {
+      if (link === 'expired') {
         setNotice(LINK_EXPIRED);
         navigate('/', { replace: true });
         setSession(data.session);
