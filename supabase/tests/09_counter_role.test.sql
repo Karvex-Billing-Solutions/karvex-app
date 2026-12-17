@@ -55,8 +55,8 @@ select lives_ok(format($$select public.save_voucher(%L, null, tests.sale(%L, 1))
   'the counter can create a sale at the shop price');
 select throws_ok(format($$select public.save_voucher(%L, null, tests.sale(%L, 1, 80))$$, (select s ->> 'business' from t), (select s ->> 'item' from t)),
   '42501', null, 'but not at a lower price');
-select throws_ok(format($$select public.save_voucher(%L, null, jsonb_set(tests.sale(%L, 1), '{lines,0,discount}', '10'))$$,
-  (select s ->> 'business' from t), (select s ->> 'item' from t)), '42501', null, 'nor with a discount');
+select lives_ok(format($$select public.save_voucher(%L, null, jsonb_set(jsonb_set(tests.sale(%L, 1), '{lines,0,discount}', '10'), '{paid_now}', '0'))$$,
+  (select s ->> 'business' from t), (select s ->> 'item' from t)), 'and may give a discount (since 20261218000005)');
 select throws_ok(format($$select public.save_voucher(%L, %L, tests.sale(%L, 2))$$, (select s ->> 'business' from t), (select sale_id from t), (select s ->> 'item' from t)),
   '42501', null, 'the counter cannot edit a bill');
 select throws_ok(format($$select public.save_voucher(%L, null, jsonb_set(tests.sale(%L, 1, 60), '{kind}', '"Purchase"'))$$,
