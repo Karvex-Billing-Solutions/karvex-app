@@ -226,7 +226,6 @@ export class MockSupabase {
       case 'admin_plans': return [
         { code: 'pro_2y', name: 'Pro — 2 Years', months: 24, product: 'suite', priceInr: this.prices.pro_2y },
         { code: 'pro_3y', name: 'Pro — 3 Years', months: 36, product: 'suite', priceInr: this.prices.pro_3y },
-        { code: 'shop_1m', name: 'Shop — 1 Month', months: 1, product: 'shop', priceInr: 299 },
         { code: 'shop_1y', name: 'Shop — 1 Year', months: 12, product: 'shop', priceInr: 2999 },
         { code: 'shop_2y', name: 'Shop — 2 Years', months: 24, product: 'shop', priceInr: 5499 },
         { code: 'shop_3y', name: 'Shop — 3 Years', months: 36, product: 'shop', priceInr: 7499 },

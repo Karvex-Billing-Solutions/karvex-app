@@ -1,4 +1,4 @@
--- KARVEX Shop gets its own plans: 1 month, 1 year, 2 years and 3 years, priced in the database.
+-- KARVEX Shop gets its own plans: 1 year, 2 years and 3 years, priced in the database.
 --   * plans gain `months` (how long a plan runs) and `product` (which website sells it). The trial is shared.
 --   * subscription_status shows a customer only their own product's plans (plus the trial).
 --   * admin_activate_plan works in months, and refuses a plan of the other product.
@@ -35,7 +35,6 @@ alter table public.plans
 alter table public.subscription_payments add constraint subscription_payments_plan_check check (plan <> 'trial');
 
 insert into public.plans (code, name, years, months, product, price_inr) values
-  ('shop_1m', 'Shop — 1 Month', null, 1, 'shop', 299),
   ('shop_1y', 'Shop — 1 Year', 1, 12, 'shop', 2999),
   ('shop_2y', 'Shop — 2 Years', 2, 24, 'shop', 5499),
   ('shop_3y', 'Shop — 3 Years', 3, 36, 'shop', 7499);

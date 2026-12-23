@@ -20,7 +20,7 @@ const PAGE = 25;
 const STATES = ['all', 'trial', 'pro', 'expired', 'suspended', 'none'] as const;
 const PLAN_NAMES: Record<string, string> = {
   pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years',
-  shop_1m: 'Shop 1 month', shop_1y: 'Shop 1 year', shop_2y: 'Shop 2 years', shop_3y: 'Shop 3 years',
+  shop_1y: 'Shop 1 year', shop_2y: 'Shop 2 years', shop_3y: 'Shop 3 years',
 };
 
 function usePlans(userId: string) {
