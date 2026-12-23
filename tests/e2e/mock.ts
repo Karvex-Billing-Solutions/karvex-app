@@ -223,6 +223,14 @@ export class MockSupabase {
         return { ...this.adminRow(x), lastSignInAt: null, mfaEnabled: false, businessNames: [{ name: x.company, createdAt: '2026-01-01T00:00:00Z' }], payments: [], actions: [] };
       }
       case 'admin_action_log': return empty;
+      case 'admin_plans': return [
+        { code: 'pro_2y', name: 'Pro — 2 Years', months: 24, product: 'suite', priceInr: this.prices.pro_2y },
+        { code: 'pro_3y', name: 'Pro — 3 Years', months: 36, product: 'suite', priceInr: this.prices.pro_3y },
+        { code: 'shop_1m', name: 'Shop — 1 Month', months: 1, product: 'shop', priceInr: 299 },
+        { code: 'shop_1y', name: 'Shop — 1 Year', months: 12, product: 'shop', priceInr: 2999 },
+        { code: 'shop_2y', name: 'Shop — 2 Years', months: 24, product: 'shop', priceInr: 5499 },
+        { code: 'shop_3y', name: 'Shop — 3 Years', months: 36, product: 'shop', priceInr: 7499 },
+      ];
       case 'admin_activate_plan': return { id: '77777777-7777-4777-8777-777777777777', startsAt: '2026-12-10T10:00:00Z', expiresAt: '2028-12-10T10:00:00Z', replayed: false };
       case 'admin_set_suspended': case 'admin_set_price': return null;
       default: return null;

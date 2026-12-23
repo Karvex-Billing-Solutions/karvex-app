@@ -111,7 +111,12 @@ test('the admin panel lists KARVEX and KARVEX Shop customers separately', async 
   await expect(page.getByRole('cell', { name: BOB.email })).toBeVisible();
   await expect(page.getByRole('cell', { name: ALICE.email })).toHaveCount(0);
   expect(api.calls.some((c) => c.path.includes('/rpc/admin_customers') && (c.body as { p_product?: string }).p_product === 'shop')).toBe(true);
+  await expect(page.getByText('KARVEX Shop prices')).toBeVisible();
+  await expect(page.getByLabel('Shop 1 month (₹)')).toHaveValue('299');
   await page.getByText(BOB.email).click();
+  // A shop customer is offered only the shop plans.
+  const planSelect = page.getByRole('combobox').filter({ hasText: 'Shop 1 month' });
+  await expect(planSelect.locator('option')).toHaveText(['Shop 1 month · ₹299', 'Shop 1 year · ₹2,999', 'Shop 2 years · ₹5,499', 'Shop 3 years · ₹7,499']);
   await page.getByRole('button', { name: 'Move to KARVEX', exact: true }).click();
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(page.getByText('Moved to KARVEX')).toBeVisible();

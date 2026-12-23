@@ -629,7 +629,7 @@ const subscriptionSchema = z.object({
   suspended: z.boolean(),
   serverTime: z.string(),
   businessState: licenseState.nullable(),
-  plans: z.array(z.object({ code: z.enum(['trial', 'pro_2y', 'pro_3y']), name: text, years: num.nullable(), priceInr: num.nullable() })),
+  plans: z.array(z.object({ code: z.string(), name: text, years: num.nullable(), priceInr: num.nullable() })),
   payments: z.array(z.object({ plan: z.string(), amountInr: num, paymentDate: z.string(), startsAt: z.string(), expiresAt: z.string() })),
 });
 export type Subscription = z.infer<typeof subscriptionSchema>;
@@ -691,7 +691,15 @@ export async function adminCustomer(userId: string): Promise<AdminCustomerDetail
   return parse(adminCustomerDetailSchema, await rpc('admin_customer', { p_user: userId }));
 }
 
-export interface ActivationInput { userId: string; plan: 'pro_2y' | 'pro_3y'; amount: number; reference: string; paymentDate: string; note: string }
+const adminPlanSchema = z.object({ code: z.string(), name: text, months: num, product: productSchema, priceInr: num.nullable() });
+export type AdminPlan = z.infer<typeof adminPlanSchema>;
+
+/** Every paid plan of both products (KARVEX and KARVEX Shop). */
+export async function adminPlans(): Promise<AdminPlan[]> {
+  return parse(z.array(adminPlanSchema), await rpc('admin_plans', {}));
+}
+
+export interface ActivationInput { userId: string; plan: string; amount: number; reference: string; paymentDate: string; note: string }
 
 export async function adminActivatePlan(a: ActivationInput, key: string): Promise<{ startsAt: string; expiresAt: string; replayed: boolean }> {
   return parse(z.object({ id: z.string(), startsAt: z.string(), expiresAt: z.string(), replayed: z.boolean() }), await rpc('admin_activate_plan', {
@@ -703,7 +711,7 @@ export async function adminSetSuspended(userId: string, suspend: boolean, reason
   await rpc('admin_set_suspended', { p_user: userId, p_suspend: suspend, p_reason: reason });
 }
 
-export async function adminSetPrice(plan: 'pro_2y' | 'pro_3y', price: number | null): Promise<void> {
+export async function adminSetPrice(plan: string, price: number | null): Promise<void> {
   await rpc('admin_set_price', { p_plan: plan, p_price: price });
 }
 

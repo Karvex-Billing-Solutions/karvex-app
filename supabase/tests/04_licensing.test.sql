@@ -178,7 +178,7 @@ select tests.login_as(pg_temp.id('admin'), 'aal2');
 insert into r select 'act3', public.admin_activate_plan(pg_temp.id('trialer'), 'pro_3y', 6999, 'UTR-2001', current_date, gen_random_uuid());
 select is((select (v ->> 'starts_at')::timestamptz from r where label = 'act3'), now(), 'upgrading during the trial starts the paid plan now');
 select lives_ok($$select public.admin_set_price('pro_2y', 4999)$$, 'the administrator can set a price');
-select throws_ok($$select public.admin_set_price('trial', 1)$$, null, 'Choose the 2-year or 3-year plan', 'the trial has no price');
+select throws_ok($$select public.admin_set_price('trial', 1)$$, null, 'Choose a plan', 'the trial has no price');
 select lives_ok(format($$select public.admin_set_suspended(%L, true, 'Chargeback')$$, pg_temp.id('owner')), 'an account can be suspended');
 select tests.logout();
 

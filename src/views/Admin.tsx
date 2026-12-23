@@ -18,7 +18,14 @@ import { useConfirm } from '@/components/confirm-context';
 
 const PAGE = 25;
 const STATES = ['all', 'trial', 'pro', 'expired', 'suspended', 'none'] as const;
-const PLAN_NAMES: Record<string, string> = { pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years' };
+const PLAN_NAMES: Record<string, string> = {
+  pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years',
+  shop_1m: 'Shop 1 month', shop_1y: 'Shop 1 year', shop_2y: 'Shop 2 years', shop_3y: 'Shop 3 years',
+};
+
+function usePlans(userId: string) {
+  return useQuery({ queryKey: ['u', userId, 'admin', 'plans'], queryFn: api.adminPlans, staleTime: 60_000 });
+}
 
 interface Props { userId: string; email: string; onSignOut: () => void | Promise<void> }
 
@@ -135,7 +142,7 @@ function AdminHome({ userId }: { userId: string }) {
         <Pager page={page} size={PAGE} count={customers.data?.count ?? 0} onPage={setPage} loading={customers.isFetching} />
       </div>
 
-      <Prices userId={userId} />
+      <Prices userId={userId} product={product} />
 
       <div className="card overflow-hidden">
         <div className="card-header"><div><h3 className="card-title">Admin history</h3><p className="text-xs text-slate-500">Every activation, suspension and price change</p></div></div>
@@ -169,19 +176,20 @@ function describeDetails(d: Record<string, unknown>): string {
   return Object.entries(d).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}: ${String(v)}`).join(' · ');
 }
 
-function Prices({ userId }: { userId: string }) {
+function Prices({ userId, product }: { userId: string; product: Product }) {
   const qc = useQueryClient();
   const { notify } = useToast();
-  const sub = useQuery({ queryKey: ['u', userId, 'admin', 'prices'], queryFn: () => api.subscriptionStatus() });
+  const all = usePlans(userId);
   const [edit, setEdit] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: ({ plan, price }: { plan: 'pro_2y' | 'pro_3y'; price: number | null }) => api.adminSetPrice(plan, price),
+    mutationFn: ({ plan, price }: { plan: string; price: number | null }) => api.adminSetPrice(plan, price),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['u', userId] }),
   });
-  const plans = (sub.data?.plans ?? []).filter((p) => p.code !== 'trial');
+  const plans = (all.data ?? []).filter((p) => p.product === product);
   return (
     <div className="card">
-      <div className="card-header"><div><h3 className="card-title">Prices</h3><p className="text-xs text-slate-500">Leave empty to show “Price to be announced” to customers</p></div></div>
+      <div className="card-header"><div><h3 className="card-title">{PRODUCT_NAMES[product]} prices</h3><p className="text-xs text-slate-500">Leave empty to show “Price to be announced” to customers</p></div></div>
+      {all.isError && <div className="p-3"><LoadError error={all.error} onRetry={() => all.refetch()} /></div>}
       <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
         {plans.map((p) => {
           const value = edit[p.code] ?? (p.priceInr != null ? String(p.priceInr) : '');
@@ -191,7 +199,7 @@ function Prices({ userId }: { userId: string }) {
               const price = value.trim() === '' ? null : Number(value);
               if (price !== null && !(price > 0)) { notify('Enter a price above zero, or leave it empty', 'error'); return; }
               try {
-                await save.mutateAsync({ plan: p.code as 'pro_2y' | 'pro_3y', price });
+                await save.mutateAsync({ plan: p.code, price });
                 notify(`${p.name}: price ${price === null ? 'hidden' : formatINR(price)}`);
               } catch (err) { notify(api.friendlyError(err).message, 'error'); }
             }}>
@@ -214,23 +222,28 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
   const detail = useQuery({
     queryKey: ['u', userId, 'admin', 'customer', customerId], queryFn: () => api.adminCustomer(customerId!), enabled: !!customerId,
   });
-  const [form, setForm] = useState({ plan: 'pro_2y' as 'pro_2y' | 'pro_3y', amount: '', reference: '', paymentDate: todayISO(), note: '' });
+  const allPlans = usePlans(userId);
+  const [form, setForm] = useState({ plan: '', amount: '', reference: '', paymentDate: todayISO(), note: '' });
   const key = useRef(requestKey());
   const refresh = () => qc.invalidateQueries({ queryKey: ['u', userId, 'admin'] });
   const activate = useMutation({ mutationFn: (a: api.ActivationInput) => api.adminActivatePlan(a, key.current), onSuccess: refresh });
   const suspend = useMutation({ mutationFn: (a: { suspend: boolean; reason: string }) => api.adminSetSuspended(customerId!, a.suspend, a.reason), onSuccess: refresh });
   const move = useMutation({ mutationFn: (p: Product) => api.adminSetProduct(customerId!, p), onSuccess: refresh });
   const c = detail.data;
+  // Only the plans of the customer's own product can be activated for them.
+  const plans = (allPlans.data ?? []).filter((p) => p.product === c?.product);
+  const plan = plans.find((p) => p.code === form.plan) ?? plans[0];
 
   const submitActivation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!c) return;
+    if (!plan) { notify('Plans are still loading. Try again in a moment.', 'error'); return; }
     const amount = Number(form.amount);
     if (!(amount > 0)) { notify('Enter the amount received', 'error'); return; }
     if (form.reference.trim().length < 3) { notify('Enter the payment reference', 'error'); return; }
     const ok = await ask({
-      title: `Activate ${PLAN_NAMES[form.plan]}?`,
-      message: `${c.email} · ${formatINR(amount)} · ref ${form.reference.trim()}. ${c.state === 'pro' ? 'The new period starts when the current plan ends.' : 'The plan starts now.'}`,
+      title: `Activate ${PLAN_NAMES[plan.code] ?? plan.name}?`,
+      message: `${c.email} · ${formatINR(amount)}${plan.priceInr != null && amount !== plan.priceInr ? ` (list price ${formatINR(plan.priceInr)})` : ''} · ref ${form.reference.trim()}. ${c.state === 'pro' ? 'The new period starts when the current plan ends.' : 'The plan starts now.'}`,
       confirmLabel: 'Activate',
       inputLabel: 'Type ACTIVATE to confirm',
       required: true,
@@ -238,7 +251,7 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
     if (ok === null) return;
     if (ok.trim().toUpperCase() !== 'ACTIVATE') { notify('Not activated: confirmation text did not match', 'error'); return; }
     try {
-      const r = await activate.mutateAsync({ userId: c.userId, plan: form.plan, amount, reference: form.reference.trim(), paymentDate: form.paymentDate, note: form.note.trim() });
+      const r = await activate.mutateAsync({ userId: c.userId, plan: plan.code, amount, reference: form.reference.trim(), paymentDate: form.paymentDate, note: form.note.trim() });
       notify(`${r.replayed ? 'Already activated' : 'Activated'}: valid until ${fmtDateTime(r.expiresAt)}`);
       key.current = requestKey();
       setForm({ ...form, amount: '', reference: '', note: '' });
@@ -309,8 +322,10 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
             <p className="font-semibold text-slate-900">Record payment and activate / renew</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field required label="Plan">
-                <select className={inputClass} value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as 'pro_2y' | 'pro_3y' })}>
-                  <option value="pro_2y">Pro 2 years</option><option value="pro_3y">Pro 3 years</option>
+                <select className={inputClass} value={plan?.code ?? ''} onChange={(e) => setForm({ ...form, plan: e.target.value })}>
+                  {plans.map((p) => (
+                    <option key={p.code} value={p.code}>{PLAN_NAMES[p.code] ?? p.name}{p.priceInr != null ? ` · ${formatINR(p.priceInr)}` : ''}</option>
+                  ))}
                 </select>
               </Field>
               <Field required label="Amount received (₹)"><input type="number" min={1} step="0.01" className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
