@@ -2,7 +2,7 @@ import { useSubscription } from '@/lib/queries';
 import { useNow } from '@/lib/hooks';
 import { useBusiness } from '@/store/session';
 import { formatINR, fmtDay } from '@/lib/format';
-import { SUPPORT_EMAIL } from '@/lib/config';
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from '@/lib/config';
 import { PLAN_LABELS, describeLeft, fmtDateTime, msLeft, planName, stateLabel, statePill } from '@/lib/license';
 import { LoadError } from '@/components/QueryState';
 
@@ -96,9 +96,10 @@ export default function Subscription() {
           <p className="font-semibold text-slate-800">How to buy or renew</p>
           {anyPrice ? (
             <p>
-              Pay by UPI or bank transfer, then email <a className="text-brand-700 hover:underline" href={mailto}>{SUPPORT_EMAIL}</a> from
-              {' '}{email} with the plan and the payment reference. We activate the plan after confirming the payment. Renewing
-              early adds the new period after your current one. Your records are never changed by a renewal.
+              Call <a className="text-brand-700 hover:underline" href={`tel:${SUPPORT_PHONE.replace(/\s/g, '')}`}>{SUPPORT_PHONE}</a> or
+              email <a className="text-brand-700 hover:underline" href={mailto}>{SUPPORT_EMAIL}</a> from {email} with the plan you want.
+              We send you the payment details and activate the plan once the payment is confirmed. Renewing early adds the new
+              period after your current one. Your records are never changed by a renewal.
             </p>
           ) : (
             <p>

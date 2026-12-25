@@ -33,7 +33,8 @@ test('configured prices are shown', async ({ page }) => {
   await open(page, api, '/subscription');
   await expect(page.getByText('₹5,000')).toBeVisible();
   await expect(page.getByText('₹8,000')).toBeVisible();
-  await expect(page.getByText(/Pay by UPI or bank transfer/)).toBeVisible();
+  await expect(page.getByText(/We send you the payment details/)).toBeVisible();
+  await expect(page.getByRole('link', { name: '+91 97415 09434' })).toHaveAttribute('href', 'tel:+919741509434');
 });
 
 test('after the plan ends, records stay visible, printable and exportable, but nothing new can be started', async ({ page }) => {

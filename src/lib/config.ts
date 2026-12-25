@@ -5,6 +5,7 @@ export const PRODUCT_NAMES: Record<Product, string> = { suite: 'KARVEX', shop: '
 export const PRODUCT: Product = 'suite';
 export const APP_NAME = PRODUCT_NAMES[PRODUCT];
 export const SUPPORT_EMAIL = 'supportkarvexglobal@gmail.com';
+export const SUPPORT_PHONE = '+91 97415 09434';
 
 /* Where administration lives. On the production domain it has its own address (admin.karvexglobal.in),
  * so it can sit behind Cloudflare Access and keeps its own sign-in; the customer app has no /admin there.
