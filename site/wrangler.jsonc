@@ -1,0 +1,17 @@
+// KARVEX landing page (karvexglobal.in and www): plain static files in public/, no build step.
+// Deploy from this folder: npx wrangler deploy  (the app itself is the "karvex" Worker at app.karvexglobal.in).
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "karvex-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "karvexglobal.in", "custom_domain": true },
+    { "pattern": "www.karvexglobal.in", "custom_domain": true }
+  ]
+}
