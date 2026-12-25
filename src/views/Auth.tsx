@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Mail, Lock, User, ArrowRight, Building2, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Mail, User, ArrowRight, Building2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { createBusiness, friendlyError } from '@/lib/api';
 import Turnstile from '@/components/Turnstile';
+import PasswordInput from '@/components/PasswordInput';
 import { captchaEnabled } from '@/lib/env';
 import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
 import { useBusy } from '@/lib/useBusy';
@@ -157,11 +158,13 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
         {mode === 'signup' && <Input icon={User} label="Your name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />}
         <Input icon={Mail} label="Email" type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         {mode !== 'forgot' && (
-          <Input icon={Lock} label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+          <label className="block"><span className="field-label">Password</span>
+            <PasswordInput withLock value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} /></label>
         )}
         {mode === 'signup' && (
-          <Input icon={Lock} label="Confirm password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          <label className="block"><span className="field-label">Confirm password</span>
+            <PasswordInput withLock value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>
         )}
         <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} />
         {error && <Message tone="error">{error}</Message>}
@@ -190,8 +193,19 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
 export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, run] = useBusy();
+  // With two-step verification on, Supabase only accepts a new password from a session confirmed with a
+  // code, so the reset link alone is not enough: the code from the authenticator app is asked for too.
+  const [factorId, setFactorId] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    supabase!.auth.mfa.listFactors().then(({ data }) => {
+      if (live) setFactorId(data?.totp.find((f) => f.status === 'verified')?.id ?? null);
+    });
+    return () => { live = false; };
+  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -199,7 +213,12 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
     const pwProblem = passwordError(password, MIN_PASSWORD);
     if (pwProblem) { setError(`${pwProblem}.`); return; }
     if (password !== confirm) { setError('Passwords do not match.'); return; }
+    if (factorId && !/^\d{6}$/.test(code)) { setError('Enter the 6-digit code from your authenticator app.'); return; }
     run(async () => {
+      if (factorId) {
+        const { error: codeErr } = await supabase!.auth.mfa.challengeAndVerify({ factorId, code });
+        if (codeErr) { setError(authMessage(codeErr.message)); return; }
+      }
       const { error: err } = await supabase!.auth.updateUser({ password });
       if (err) { setError(authMessage(err.message)); return; }
       // Whoever had the old password may still be signed in elsewhere: end those sessions.
@@ -211,8 +230,13 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
   return (
     <Frame title="Set a new password" subtitle="Choose a password you have not used before.">
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <Input icon={Lock} label="New password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        <Input icon={Lock} label="Confirm new password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+        <label className="block"><span className="field-label">New password</span><PasswordInput withLock value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
+        <label className="block"><span className="field-label">Confirm new password</span><PasswordInput withLock value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>
+        {factorId && (
+          <label className="block"><span className="field-label">Code from your authenticator app</span>
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+          </label>
+        )}
         {error && <Message tone="error">{error}</Message>}
         <button type="submit" disabled={busy} className="btn btn-primary w-full !h-10 disabled:opacity-60">{busy ? 'Saving…' : 'Save password'}</button>
       </form>
