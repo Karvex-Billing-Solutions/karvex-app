@@ -1,4 +1,5 @@
 -- KARVEX Shop reports: the Balance column is the part of each day's bills not paid at the counter.
+-- "Today" is the date in India, as the shop sees it (the server's own date can be a day behind).
 begin;
 select plan(6);
 
@@ -11,7 +12,7 @@ update public.items set stock = 1000, sale_price = 100 where id = (select (s ->>
 
 create function pg_temp.bill(p_biz uuid, p_item uuid, p_name text, p_phone text, p_qty numeric, p_paid numeric) returns jsonb language sql as $$
   select public.save_voucher(p_biz, null, jsonb_build_object('idempotency_key', gen_random_uuid(), 'kind', 'Sale', 'party_name', p_name,
-    'party_phone', p_phone, 'date', current_date, 'paid_now', p_paid, 'pay_mode', 'Cash',
+    'party_phone', p_phone, 'date', (now() at time zone 'Asia/Kolkata')::date, 'paid_now', p_paid, 'pay_mode', 'Cash',
     'lines', jsonb_build_array(jsonb_build_object('item_id', p_item, 'qty', p_qty, 'price', 100, 'discount', 0, 'gst_rate', 0))))
 $$;
 grant execute on function pg_temp.bill(uuid, uuid, text, text, numeric, numeric) to public;
@@ -24,7 +25,7 @@ select pg_temp.bill((s ->> 'business')::uuid, (s ->> 'item')::uuid, 'Walk-in Cus
 update t set cancel_id = (pg_temp.bill((s ->> 'business')::uuid, (s ->> 'item')::uuid, 'Ravi', '9876543212', 4, 0) ->> 'id')::uuid;
 select public.cancel_voucher((s ->> 'business')::uuid, cancel_id, 'Wrong bill') from t;
 
-create temp table r as select public.shop_report((s ->> 'business')::uuid, current_date, current_date) as v from t;
+create temp table r as select public.shop_report((s ->> 'business')::uuid, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date) as v from t;
 grant all on r to public;
 select is((select (v ->> 'sales')::numeric from r), 1700::numeric, 'sales of the three active bills');
 select is((select (v ->> 'balance')::numeric from r), 1200::numeric, 'Rs 1000 + Rs 200 were left on balance');
@@ -33,9 +34,9 @@ select is((select (v ->> 'cash_in')::numeric from r), 500::numeric, 'Rs 500 cash
 
 -- Rahul pays Rs 400 later the same day: it is cash received; the balance given that day stays.
 select public.shop_receive_payment((s ->> 'business')::uuid, (select id from public.parties where name = 'Rahul'), 400, 'Cash', gen_random_uuid()) from t;
-select is((select (public.shop_report((s ->> 'business')::uuid, current_date, current_date) ->> 'cash_in')::numeric from t), 900::numeric,
+select is((select (public.shop_report((s ->> 'business')::uuid, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date) ->> 'cash_in')::numeric from t), 900::numeric,
   'a balance paid later counts as cash received');
-select is((select (public.shop_report((s ->> 'business')::uuid, current_date, current_date) ->> 'balance')::numeric from t), 1200::numeric,
+select is((select (public.shop_report((s ->> 'business')::uuid, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date) ->> 'balance')::numeric from t), 1200::numeric,
   'the balance given on the day does not change');
 select tests.logout();
 
