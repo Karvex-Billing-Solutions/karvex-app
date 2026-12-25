@@ -123,7 +123,7 @@ test('the administrator has a Security page: password, authenticator apps and se
   await expect(page.getByRole('heading', { name: 'Password' })).toBeVisible();
   await expect(page.getByLabel('Current password')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Authenticator apps' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add a backup authenticator app' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add new authenticator app' })).toBeVisible();
   await expect(page.getByText(/30 minutes without activity, and 12 hours/)).toBeVisible();
   await page.getByRole('button', { name: 'Customers', exact: true }).click();
   await expect(page.getByText('KARVEX customers')).toBeVisible();

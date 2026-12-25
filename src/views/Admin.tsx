@@ -110,7 +110,9 @@ export default function AdminPanel({ userId, email, onSignOut, onTimeout }: Prop
       </div>,
     );
   }
-  return frame(view === 'security' ? <AdminSecurity email={email} /> : <AdminHome userId={userId} />);
+  return frame(view === 'security'
+    ? <AdminSecurity email={email} onNoAuthenticator={() => { setView('customers'); void qc.invalidateQueries({ queryKey: ['u', userId, 'admin', 'status'] }); }} />
+    : <AdminHome userId={userId} />);
 }
 
 function AdminHome({ userId }: { userId: string }) {
