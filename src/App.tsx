@@ -194,6 +194,7 @@ const businessKey = (userId: string) => `karvex_business:${userId}`;
 /** Real accounts; each business's records are stored online and read through the database's access rules. */
 const EMAIL_CONFIRMED = 'Email confirmed. Now sign in with your email and password.';
 const LINK_EXPIRED = `This confirmation link has expired or was already used. If you cannot sign in, use "Forgot password?" or write to ${SUPPORT_EMAIL}.`;
+const PASSWORD_CHANGED = 'Password changed. Sign in with your new password.';
 const RESET_EXPIRED = 'That reset link has expired or was already used. Click "Forgot password?" to get a new one. Each link works once, within 1 hour.';
 
 function CloudRoot() {
@@ -209,11 +210,18 @@ function CloudRoot() {
   const lastUser = useRef<string | null>(null);
   // The sign-in that the confirmation link starts on its own is not kept: the person signs in themselves.
   const skipLinkSignIn = useRef(pendingEmailLink() === 'confirmed' || tokenLinkKind === 'email');
+  const tokenLinkUsed = useRef(false);
 
   useEffect(() => {
     const auth = supabase!.auth;
+    // This runs again on every page change (navigate changes with it): an earlier run that has not
+    // finished is ignored, and the email link's result is used only on the first run.
+    let live = true;
     // A link from KARVEX's emails (token_hash) is verified first; then the session is read.
-    tokenLinkResult.then((tokenLink) => auth.getSession().then(({ data }) => {
+    tokenLinkResult.then((result) => auth.getSession().then(({ data }) => {
+      if (!live) return;
+      const tokenLink = tokenLinkUsed.current ? null : result;
+      tokenLinkUsed.current = true;
       skipLinkSignIn.current = false;
       if (tokenLink === 'confirm-expired' || tokenLink === 'reset-expired') {
         finishEmailLink();
@@ -273,7 +281,7 @@ function CloudRoot() {
       auth.refreshSession().then(({ error }) => { if (error) auth.signOut({ scope: 'local' }); });
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
-    return () => { data.subscription.unsubscribe(); window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired); };
+    return () => { live = false; data.subscription.unsubscribe(); window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired); };
   }, [qc, navigate]);
 
   // The assurance level changes when a code is verified or a factor is added or removed (new token).
@@ -310,7 +318,8 @@ function CloudRoot() {
 
   if (session === undefined) return <Centered><p className="text-sm text-slate-600">Loading…</p></Centered>;
   if (recovery && session) {
-    return <ResetPasswordScreen onDone={() => { setRecovery(false); navigate('/', { replace: true }); }} />;
+    // The new password is saved: sign out here too, so the person signs in with it.
+    return <ResetPasswordScreen onDone={async () => { await signOut(); setNotice(PASSWORD_CHANGED); setRecovery(false); navigate('/', { replace: true }); }} />;
   }
   if (!session) return <AuthScreen key={notice} notice={notice} />;
   if (!mfaKnown) return <CheckingSignIn onSignOut={signOut} />;

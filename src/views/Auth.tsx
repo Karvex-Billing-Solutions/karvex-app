@@ -190,7 +190,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
 }
 
 /** Shown after opening a password reset link. */
-export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
+export function ResetPasswordScreen({ onDone }: { onDone: () => void | Promise<void> }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
@@ -223,7 +223,7 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
       if (err) { setError(authMessage(err.message)); return; }
       // Whoever had the old password may still be signed in elsewhere: end those sessions.
       await supabase!.auth.signOut({ scope: 'others' });
-      onDone();
+      await onDone();
     });
   };
 

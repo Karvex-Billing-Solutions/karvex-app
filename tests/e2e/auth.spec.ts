@@ -112,6 +112,23 @@ test('a reset link from the email works in any browser (token link) and leaves n
   expect(api.calls.find((c) => c.path.startsWith('/auth/v1/verify'))!.body).toMatchObject({ token_hash: 'good-reset', type: 'recovery' });
 });
 
+test('after saving a new password from a reset link, the sign-in page opens (not the reset screen again)', async ({ page }) => {
+  const api = new MockSupabase();
+  api.verifyFor = ALICE;
+  await api.install(page);
+  await page.goto(`${APP}/reset-password?token_hash=good-reset&type=recovery`);
+  await expect(page.getByText('Set a new password')).toBeVisible();
+  await page.getByLabel('New password', { exact: true }).fill('a-brand-new-pass-42');
+  await page.getByLabel('Confirm new password').fill('a-brand-new-pass-42');
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await expect(page.getByText('Password changed. Sign in with your new password.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.getByText('Set a new password')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
+  expect(api.calls.some((c) => c.path === '/auth/v1/user' && c.method === 'PUT')).toBe(true);
+});
+
 test('an expired or used reset link says so and offers a new one', async ({ page }) => {
   const api = new MockSupabase();
   await api.install(page);
