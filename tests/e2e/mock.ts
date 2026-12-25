@@ -236,8 +236,8 @@ export class MockSupabase {
         { code: 'pro_1y', name: 'Pro — 1 Year', months: 12, product: 'suite', priceInr: this.prices.pro_1y },
         { code: 'pro_2y', name: 'Pro — 2 Years', months: 24, product: 'suite', priceInr: this.prices.pro_2y },
         { code: 'shop_1y', name: 'Shop — 1 Year', months: 12, product: 'shop', priceInr: 2999 },
-        { code: 'shop_2y', name: 'Shop — 2 Years', months: 24, product: 'shop', priceInr: 5499 },
-        { code: 'shop_3y', name: 'Shop — 3 Years', months: 36, product: 'shop', priceInr: 7499 },
+        { code: 'shop_2y', name: 'Shop — 2 Years', months: 24, product: 'shop', priceInr: 6000 },
+        { code: 'shop_3y', name: 'Shop — 3 Years', months: 36, product: 'shop', priceInr: 8000 },
       ];
       case 'admin_activate_plan': return { id: '77777777-7777-4777-8777-777777777777', startsAt: '2026-12-10T10:00:00Z', expiresAt: '2028-12-10T10:00:00Z', replayed: false };
       case 'admin_set_suspended': case 'admin_set_price': return null;

@@ -20,7 +20,7 @@ select is((select array_agg(x.code order by x.months nulls first) from t,
 select is((select array_agg(x.price_inr order by x.months) from t,
              jsonb_to_recordset(public.subscription_status((t.s ->> 'business')::uuid) -> 'plans') as x(price_inr numeric, months int)
             where x.months is not null),
-  array[2999, 5499, 7499]::numeric[], 'at Rs 2999, 5499 and 7499');
+  array[2999, 6000, 8000]::numeric[], 'at Rs 2999, 6000 and 8000');
 select is(public.subscription_status() ->> 'product', 'shop', 'without a business, the owner''s own product is used');
 select tests.logout();
 
@@ -47,7 +47,7 @@ grant all on r to public;
 insert into r select 'm1', public.admin_activate_plan(shop, 'shop_1y', 2999, 'UTR-M1', current_date, gen_random_uuid()) from t;
 select is((select (v ->> 'starts_at')::timestamptz from r where label = 'm1'), now(), 'the 1-year plan starts now');
 select is((select (v ->> 'expires_at')::timestamptz from r where label = 'm1'), public.plan_end_months(now(), 12), 'and runs twelve calendar months');
-insert into r select 'y1', public.admin_activate_plan(shop, 'shop_2y', 5499, 'UTR-Y1', current_date, gen_random_uuid()) from t;
+insert into r select 'y1', public.admin_activate_plan(shop, 'shop_2y', 6000, 'UTR-Y1', current_date, gen_random_uuid()) from t;
 select is((select (v ->> 'starts_at')::timestamptz from r where label = 'y1'), public.plan_end_months(now(), 12),
   'a renewal follows on from the year already paid');
 select is((select (v ->> 'expires_at')::timestamptz from r where label = 'y1'), public.plan_end_months(public.plan_end_months(now(), 12), 24),
@@ -56,7 +56,7 @@ select is((select public.admin_customer(shop) ->> 'plan' from t), 'shop_2y', 'th
 
 select throws_ok(format($$select public.admin_activate_plan(%L, 'pro_2y', 4999, 'UTR-X1', current_date, gen_random_uuid())$$, (select shop from t)),
   null, 'This is a KARVEX plan. Choose one of this customer''s KARVEX Shop plans.', 'a shop customer cannot get a KARVEX plan');
-select throws_ok(format($$select public.admin_activate_plan(%L, 'shop_3y', 7499, 'UTR-X2', current_date, gen_random_uuid())$$, (select suite from t)),
+select throws_ok(format($$select public.admin_activate_plan(%L, 'shop_3y', 8000, 'UTR-X2', current_date, gen_random_uuid())$$, (select suite from t)),
   null, 'This is a KARVEX Shop plan. Choose one of this customer''s KARVEX plans.', 'a KARVEX customer cannot get a shop plan');
 select throws_ok(format($$select public.admin_activate_plan(%L, 'trial', 1, 'UTR-X3', current_date, gen_random_uuid())$$, (select shop from t)),
   null, 'Choose a plan', 'the trial cannot be sold');
