@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
 import { useToast } from '@/components/toast-context';
 import Field, { inputClass } from '@/components/Field';
 import Turnstile from '@/components/Turnstile';
+import PasswordInput from '@/components/PasswordInput';
 import { useBusy } from '@/lib/useBusy';
 import { checkPassword, supabase } from '@/lib/supabase';
 import { passwordError } from '@/lib/validation';
@@ -58,9 +58,9 @@ export default function ChangePassword({ email }: { email: string }) {
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Field required label="Current password"><div className="relative"><Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="password" autoComplete="current-password" className={`${inputClass} pl-9`} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div></Field>
-        <Field required label="New password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-        <Field required label="Confirm new password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+        <Field required label="Current password"><PasswordInput withLock autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+        <Field required label="New password"><PasswordInput autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+        <Field required label="Confirm new password"><PasswordInput autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
         {factorId && (
           <Field required label="Authenticator code"><input className={`${inputClass} !w-40`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pw.code} onChange={(e) => setPw({ ...pw, code: e.target.value.replace(/\D/g, '') })} /></Field>
         )}

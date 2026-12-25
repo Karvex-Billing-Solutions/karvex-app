@@ -122,6 +122,13 @@ test('the administrator has a Security page: password, authenticator apps and se
   await page.getByRole('button', { name: 'Security', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Password' })).toBeVisible();
   await expect(page.getByLabel('Current password')).toBeVisible();
+  // The eye button shows and hides what was typed.
+  await page.getByLabel('Current password').fill('secret-123');
+  await expect(page.getByLabel('Current password')).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Show password' }).first().click();
+  await expect(page.getByLabel('Current password')).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).first().click();
+  await expect(page.getByLabel('Current password')).toHaveAttribute('type', 'password');
   await expect(page.getByRole('heading', { name: 'Authenticator apps' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add new authenticator app' })).toBeVisible();
   await expect(page.getByText(/30 minutes without activity, and 12 hours/)).toBeVisible();
