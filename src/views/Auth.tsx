@@ -26,11 +26,10 @@ export function Frame({ title, subtitle, children }: { title: string; subtitle: 
           <div className="card p-6 sm:p-8 space-y-5">
             <div>
               <h2 className="text-xl font-semibold text-slate-900">{title}</h2>
-              <p className="text-sm text-slate-500 mt-1">{subtitle}</p>
+              {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
             </div>
             {children}
           </div>
-          <p className="text-center text-xs text-slate-400 mt-6">For KARVEX administrators only. Admin actions are logged.</p>
         </div>
       </div>
     );
@@ -147,7 +146,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
   };
 
   const titles: Record<Mode, [string, string]> = {
-    signin: adminAddress ? ['Administrator sign-in', 'Your password, then a code from your authenticator app.'] : ['Sign in', 'Welcome back. Enter your details to continue.'],
+    signin: adminAddress ? ['Admin sign-in', ''] : ['Sign in', 'Welcome back. Enter your details to continue.'],
     signup: ['Create your account', 'Start billing in a few minutes.'],
     forgot: ['Reset your password', "We'll email you a link to set a new one."],
   };
