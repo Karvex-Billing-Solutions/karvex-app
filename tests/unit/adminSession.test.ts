@@ -18,3 +18,12 @@ describe('admin session limits', () => {
     expect(adminSessionOver(now, now, null)).toBeNull();
   });
 });
+
+describe('token session id', () => {
+  it('reads the sign-in a token belongs to', async () => {
+    const { tokenSessionId } = await import('@/lib/jwt');
+    expect(tokenSessionId(token({ session_id: 'abc-123' }))).toBe('abc-123');
+    expect(tokenSessionId(token({}))).toBeNull();
+    expect(tokenSessionId('garbage')).toBeNull();
+  });
+});

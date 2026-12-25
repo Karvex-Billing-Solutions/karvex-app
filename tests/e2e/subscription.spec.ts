@@ -136,6 +136,25 @@ test('the administrator has a Security page: password, authenticator apps and se
   await expect(page.getByText('KARVEX customers')).toBeVisible();
 });
 
+test('coming back to the tab does not leave the app stuck on "Checking your sign-in"', async ({ page }) => {
+  const api = new MockSupabase();
+  api.adminStatus[ALICE.id] = 'ok';
+  await open(page, api, '/admin');
+  await expect(page.getByText('KARVEX customers')).toBeVisible();
+  // Leave the tab and come back; meanwhile another tab re-announces the same sign-in (SIGNED_IN, same token),
+  // which Supabase passes to every tab.
+  await page.evaluate(() => {
+    const set = (v: string) => Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+    set('hidden'); document.dispatchEvent(new Event('visibilitychange'));
+    const key = Object.keys(localStorage).find((k) => /^sb-.*-auth-token$/.test(k))!;
+    new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session: JSON.parse(localStorage.getItem(key)!) });
+    set('visible'); document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('Checking your sign-in')).toHaveCount(0);
+  await expect(page.getByText('KARVEX customers')).toBeVisible();
+});
+
 test('a KARVEX Shop account signing in on the KARVEX website is told to use the Shop website', async ({ page }) => {
   const shopAlice = { ...ALICE, product: 'shop' as const };
   const api = new MockSupabase([shopAlice, BOB]);

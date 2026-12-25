@@ -19,6 +19,7 @@ import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import { makeQueryClient } from '@/lib/queries';
 import { clearAllDrafts } from '@/lib/drafts';
 import { useOnline } from '@/lib/hooks';
+import { tokenSessionId } from '@/lib/jwt';
 import { resetMonitoring } from '@/lib/monitoring';
 
 // Each screen is loaded when first opened, so signing in downloads only what is needed.
@@ -143,6 +144,29 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
+/** "Checking your sign-in…", with a way out if the check ever takes too long (offline, stuck request). */
+function CheckingSignIn({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 8000);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <Centered>
+      <p className="text-sm text-slate-600">Checking your sign-in…</p>
+      {slow && (
+        <>
+          <p className="text-xs text-slate-500">This is taking longer than usual. Check your internet connection.</p>
+          <div className="flex justify-center gap-2">
+            <button className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
+            <button className="btn btn-secondary" onClick={() => onSignOut()}>Sign out</button>
+          </div>
+        </>
+      )}
+    </Centered>
+  );
+}
+
 /** Missing or unsafe build settings: refuse to run rather than fall back to anything. */
 function ConfigError() {
   return (
@@ -178,7 +202,7 @@ function CloudRoot() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [recovery, setRecovery] = useState(false);
   // MFA state for one access token; while it is being checked for a new token, nothing is shown.
-  const [mfa, setMfa] = useState<{ token: string; userId: string; needed: boolean } | null>(null);
+  const [mfa, setMfa] = useState<{ token: string; sessionId: string | null; needed: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const signingOut = useRef(false);
   const lastUser = useRef<string | null>(null);
@@ -229,7 +253,6 @@ function CloudRoot() {
         signingOut.current = false;
         setRecovery(false);
       }
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') setMfa(null);
       if (event === 'SIGNED_IN') setNotice('');
       if (event === 'PASSWORD_RECOVERY') { takeRecovery(); setRecovery(true); }
       setSession(s);
@@ -244,19 +267,20 @@ function CloudRoot() {
 
   // The assurance level changes when a code is verified or a factor is added or removed (new token).
   const token = session?.access_token;
-  const mfaUser = session?.user.id;
   useEffect(() => {
     if (!token) return;
     let live = true;
     supabase!.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
       // If the level cannot be read, ask for the code rather than let the session through.
-      if (live) setMfa({ token, userId: mfaUser ?? '', needed: !!error || (!!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') });
+      if (live) setMfa({ token, sessionId: tokenSessionId(token), needed: !!error || (!!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') });
     });
     return () => { live = false; };
-  }, [token, mfaUser]);
-  // A renewed token of the same sign-in keeps the last answer while it is checked, so screens are not
-  // torn down every hour; a new sign-in starts unchecked (cleared on SIGNED_IN / SIGNED_OUT).
-  const mfaKnown = !!token && !!mfa && (mfa.token === token || mfa.userId === mfaUser);
+  }, [token]);
+  // A renewed token of the same sign-in (same session id: hourly renewal, code verified) keeps the last
+  // answer while it is re-checked, so screens are not torn down; a new sign-in has a new session id and
+  // starts unchecked. Nothing here grants access: the database checks every request.
+  const sessionId = token ? tokenSessionId(token) : null;
+  const mfaKnown = !!token && !!mfa && (mfa.token === token || (sessionId !== null && mfa.sessionId === sessionId));
   const needsMfa = mfaKnown && mfa.needed;
 
   const userId = session?.user.id;
@@ -278,7 +302,7 @@ function CloudRoot() {
     return <ResetPasswordScreen onDone={() => { setRecovery(false); navigate('/', { replace: true }); }} />;
   }
   if (!session) return <AuthScreen key={notice} notice={notice} />;
-  if (!mfaKnown) return <Centered><p className="text-sm text-slate-600">Checking your sign-in…</p></Centered>;
+  if (!mfaKnown) return <CheckingSignIn onSignOut={signOut} />;
   if (needsMfa) return <MfaChallengeScreen onSignOut={signOut} />;
   // KARVEX's own administration. Who may use it is decided by the database (platform admin + two-step
   // verification); this only chooses the screen.
