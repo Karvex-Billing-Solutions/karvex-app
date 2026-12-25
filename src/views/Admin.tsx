@@ -76,19 +76,20 @@ export default function AdminPanel({ userId, email, onSignOut, onTimeout }: Prop
 
   const frame = (body: React.ReactNode) => (
     <div className="min-h-screen bg-slate-100 font-sans text-slate-800">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+      <header className="bg-slate-950 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-brand-700" />
-          <span className="font-semibold text-slate-900">KARVEX Admin</span>
+          <ShieldCheck className="h-5 w-5 text-amber-300" />
+          <span className="font-semibold">KARVEX Admin</span>
+          <span className="rounded-full border border-amber-400/60 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">Restricted</span>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-slate-500">{email}</span>
+          <span className="text-slate-300">{email}</span>
           {status.data === 'ok' && (
-            <button type="button" className="text-brand-700 hover:underline" onClick={() => setView(view === 'security' ? 'customers' : 'security')}>
+            <button type="button" className="text-white hover:underline" onClick={() => setView(view === 'security' ? 'customers' : 'security')}>
               {view === 'security' ? 'Customers' : 'Security'}
             </button>
           )}
-          <a href={customerAppUrl(window.location.hostname)} className="text-brand-700 hover:underline">Back to app</a>
+          <a href={customerAppUrl(window.location.hostname)} className="text-slate-300 hover:text-white hover:underline">Customer app</a>
           <button className="btn btn-secondary" onClick={() => onSignOut()}>Sign out</button>
         </div>
       </header>

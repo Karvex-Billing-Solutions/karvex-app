@@ -12,6 +12,29 @@ import { APP_NAME, PRODUCT, SUPPORT_EMAIL, isAdminAddress } from '@/lib/config';
 
 
 export function Frame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  // The admin address (admin.karvexglobal.in) has its own look, so it is never mistaken for the customer app.
+  const admin = isAdminAddress(window.location.hostname, window.location.pathname);
+  if (admin) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
+        <div className="w-full max-w-md">
+          <div className="flex items-center gap-3 justify-center mb-8">
+            <img src="/logo-light.png" alt="" className="h-12 w-12 object-contain" />
+            <p className="text-white font-semibold text-lg">{APP_NAME} Admin</p>
+            <span className="rounded-full border border-amber-400/60 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">Restricted</span>
+          </div>
+          <div className="card p-6 sm:p-8 space-y-5">
+            <div>
+              <h2 className="text-xl font-semibold text-slate-900">{title}</h2>
+              <p className="text-sm text-slate-500 mt-1">{subtitle}</p>
+            </div>
+            {children}
+          </div>
+          <p className="text-center text-xs text-slate-400 mt-6">For KARVEX administrators only. Admin actions are logged.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
       <div className="w-full max-w-md">
@@ -124,7 +147,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
   };
 
   const titles: Record<Mode, [string, string]> = {
-    signin: ['Sign in', 'Welcome back. Enter your details to continue.'],
+    signin: adminAddress ? ['Administrator sign-in', 'Your password, then a code from your authenticator app.'] : ['Sign in', 'Welcome back. Enter your details to continue.'],
     signup: ['Create your account', 'Start billing in a few minutes.'],
     forgot: ['Reset your password', "We'll email you a link to set a new one."],
   };

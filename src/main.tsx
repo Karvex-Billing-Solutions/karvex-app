@@ -7,8 +7,12 @@ import '@fontsource/inter/latin-600.css';
 import App from './App.tsx';
 import './index.css';
 import { initMonitoring } from './lib/monitoring';
+import { ADMIN_HOST } from './lib/config';
 
 void initMonitoring();
+
+// The admin address has its own tab title.
+if (window.location.hostname === ADMIN_HOST) document.title = 'KARVEX Admin';
 
 // Scrolling the mouse wheel over a focused number field would silently change the amount in it.
 // Take focus off the field instead, so the page scrolls and the value stays as typed.
