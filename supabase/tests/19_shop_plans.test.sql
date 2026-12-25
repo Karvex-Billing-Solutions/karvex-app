@@ -31,10 +31,10 @@ select tests.logout();
 
 select tests.login_as(suite) from t;
 select is((select array_agg(x.code order by x.months nulls first) from jsonb_to_recordset(public.subscription_status() -> 'plans') as x(code text, months int)),
-  array['trial', 'pro_2y', 'pro_3y'], 'a KARVEX owner still sees only the KARVEX plans');
+  array['trial', 'pro_1y', 'pro_2y'], 'a KARVEX owner still sees only the KARVEX plans');
 select is((select array_agg(x.code order by x.months nulls first) from t,
              jsonb_to_recordset(public.subscription_status((t.s ->> 'business')::uuid) -> 'plans') as x(code text, months int)),
-  array['trial', 'pro_2y', 'pro_3y'], 'naming a business they do not belong to changes nothing');
+  array['trial', 'pro_1y', 'pro_2y'], 'naming a business they do not belong to changes nothing');
 select throws_ok($$select public.admin_plans()$$, '42501', null, 'customers cannot list the admin plans');
 select tests.logout();
 

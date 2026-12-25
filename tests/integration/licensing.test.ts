@@ -49,7 +49,7 @@ describe('plan activation under concurrency', () => {
     const adm = await newAdmin();
     const [a, b] = await Promise.all([
       activate(adm, s.user, 'pro_2y', `UTR-A-${randomUUID()}`, randomUUID()),
-      activate(adm, s.user, 'pro_3y', `UTR-B-${randomUUID()}`, randomUUID()),
+      activate(adm, s.user, 'pro_1y', `UTR-B-${randomUUID()}`, randomUUID()),
     ]);
     const [first, second] = new Date(a.starts_at) < new Date(b.starts_at) ? [a, b] : [b, a];
     expect(new Date(second.starts_at).getTime()).toBe(new Date(first.expires_at).getTime());
@@ -100,7 +100,7 @@ describe('expiry between requests', () => {
     const status = await asUser<{ state: string }>(s.user, 'select public.subscription_status($1)', [s.business]);
     expect(status.state).toBe('expired');
     const adm = await newAdmin();
-    await activate(adm, s.user, 'pro_3y', `UTR-${randomUUID()}`, randomUUID());
+    await activate(adm, s.user, 'pro_1y', `UTR-${randomUUID()}`, randomUUID());
     await expect(saveVoucher(s, sale(s.item, 1))).resolves.toMatchObject({ number: 'INV-0002' });
   });
 });

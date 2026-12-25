@@ -15,7 +15,7 @@ test('a trial shows the time left from the server, and the plans page shows no i
   await expect(page.getByText(/Free trial: 2 days 5 hours left/)).toBeVisible();
   await page.getByRole('button', { name: 'View plans' }).click();
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
-  for (const name of ['Free trial', 'Pro 2 years', 'Pro 3 years']) await expect(page.getByText(name, { exact: true }).last()).toBeVisible();
+  for (const name of ['Free trial', 'Pro 1 year', 'Pro 2 years']) await expect(page.getByText(name, { exact: true }).last()).toBeVisible();
   await expect(page.getByText('Price to be announced')).toHaveCount(2);
   // Every plan has the same features, so they are listed once.
   await expect(page.getByText(/Includes sales invoices and purchase bills/)).toHaveCount(1);
@@ -29,10 +29,10 @@ test('a trial shows the time left from the server, and the plans page shows no i
 
 test('configured prices are shown', async ({ page }) => {
   const api = new MockSupabase();
-  api.prices = { pro_2y: 4999, pro_3y: 6999 };
+  api.prices = { pro_1y: 5000, pro_2y: 8000 };
   await open(page, api, '/subscription');
-  await expect(page.getByText('₹4,999')).toBeVisible();
-  await expect(page.getByText('₹6,999')).toBeVisible();
+  await expect(page.getByText('₹5,000')).toBeVisible();
+  await expect(page.getByText('₹8,000')).toBeVisible();
   await expect(page.getByText(/Pay by UPI or bank transfer/)).toBeVisible();
 });
 
@@ -86,15 +86,15 @@ test('an administrator activates a plan with a payment reference after typing a 
   await open(page, api, '/admin');
   await expect(page.getByText('Registered customers')).toBeVisible();
   await page.getByText(BOB.email).click();
-  await page.getByLabel('Amount received (₹)').fill('6999');
+  await page.getByLabel('Amount received (₹)').fill('5000');
   await page.getByLabel('Payment reference (UTR / bank ref)').fill('UTR123456789');
-  await page.getByRole('combobox').filter({ hasText: 'Pro 3 years' }).selectOption('pro_3y');
+  await page.getByRole('combobox').filter({ hasText: 'Pro 1 year' }).selectOption('pro_1y');
   await page.getByRole('button', { name: 'Activate', exact: true }).click();
   await page.getByLabel('Type ACTIVATE to confirm').fill('ACTIVATE');
   await page.getByRole('button', { name: 'Activate', exact: true }).last().click();
   await expect(page.getByText(/Activated: valid until/)).toBeVisible();
   const body = api.calls.find((c) => c.path.includes('/rpc/admin_activate_plan'))!.body as Record<string, unknown>;
-  expect(body).toMatchObject({ p_user: BOB.id, p_plan: 'pro_3y', p_amount: 6999, p_reference: 'UTR123456789' });
+  expect(body).toMatchObject({ p_user: BOB.id, p_plan: 'pro_1y', p_amount: 5000, p_reference: 'UTR123456789' });
   expect(body.p_key).toMatch(/^[0-9a-f-]{36}$/);
 });
 

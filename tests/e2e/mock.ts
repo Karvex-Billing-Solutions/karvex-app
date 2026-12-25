@@ -62,7 +62,7 @@ export class MockSupabase {
   /** KARVEX plan state per account id (default: an active trial with 2 days 5 hours left). */
   license: Record<string, 'trial' | 'pro' | 'expired' | 'suspended' | 'none'> = {};
   /** Plan prices; null = not configured. */
-  prices: Record<'pro_2y' | 'pro_3y', number | null> = { pro_2y: null, pro_3y: null };
+  prices: Record<'pro_1y' | 'pro_2y', number | null> = { pro_1y: null, pro_2y: null };
   /** Platform admin status per account id (default 'none'). */
   adminStatus: Record<string, 'none' | 'mfa_required' | 'ok'> = {};
   private current: Account | null = null;
@@ -159,7 +159,7 @@ export class MockSupabase {
     const state = this.license[a.id] ?? 'trial';
     const now = Date.now();
     return {
-      state, plan: state === 'pro' ? 'pro_3y' : null,
+      state, plan: state === 'pro' ? 'pro_2y' : null,
       trialStartedAt: new Date(now - 19 * 3600_000).toISOString(),
       trialEndsAt: new Date(now + 53.5 * 3600_000).toISOString(),
       paidStartedAt: state === 'pro' ? '2026-01-01T00:00:00Z' : null,
@@ -168,8 +168,8 @@ export class MockSupabase {
       businessState: state,
       plans: [
         { code: 'trial', name: 'Free Trial', years: null, priceInr: null },
+        { code: 'pro_1y', name: 'Pro — 1 Year', years: 1, priceInr: this.prices.pro_1y },
         { code: 'pro_2y', name: 'Pro — 2 Years', years: 2, priceInr: this.prices.pro_2y },
-        { code: 'pro_3y', name: 'Pro — 3 Years', years: 3, priceInr: this.prices.pro_3y },
       ],
       payments: [],
     };
@@ -224,8 +224,8 @@ export class MockSupabase {
       }
       case 'admin_action_log': return empty;
       case 'admin_plans': return [
+        { code: 'pro_1y', name: 'Pro — 1 Year', months: 12, product: 'suite', priceInr: this.prices.pro_1y },
         { code: 'pro_2y', name: 'Pro — 2 Years', months: 24, product: 'suite', priceInr: this.prices.pro_2y },
-        { code: 'pro_3y', name: 'Pro — 3 Years', months: 36, product: 'suite', priceInr: this.prices.pro_3y },
         { code: 'shop_1y', name: 'Shop — 1 Year', months: 12, product: 'shop', priceInr: 2999 },
         { code: 'shop_2y', name: 'Shop — 2 Years', months: 24, product: 'shop', priceInr: 5499 },
         { code: 'shop_3y', name: 'Shop — 3 Years', months: 36, product: 'shop', priceInr: 7499 },

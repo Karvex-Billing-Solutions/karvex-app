@@ -40,9 +40,8 @@ export const statePill: Record<LicenseState, string> = {
   none: 'pill-neutral',
 };
 
-/** Display name of a plan code, e.g. "Pro 3 years". */
 /** Display names for plans (the database keeps its own labels). */
-export const PLAN_LABELS: Record<string, string> = { trial: 'Free trial', pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years' };
+export const PLAN_LABELS: Record<string, string> = { trial: 'Free trial', pro_1y: 'Pro 1 year', pro_2y: 'Pro 2 years', pro_3y: 'Pro 3 years' };
 
 export function planName(s: Pick<Subscription, 'plans'>, code: string | null): string {
   if (!code) return '';

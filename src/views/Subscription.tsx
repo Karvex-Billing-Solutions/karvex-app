@@ -6,7 +6,7 @@ import { SUPPORT_EMAIL } from '@/lib/config';
 import { PLAN_LABELS, describeLeft, fmtDateTime, msLeft, planName, stateLabel, statePill } from '@/lib/license';
 import { LoadError } from '@/components/QueryState';
 
-const DURATION: Record<string, string> = { pro_2y: '2 years', pro_3y: '3 years' };
+const DURATION: Record<string, string> = { pro_1y: '1 year', pro_2y: '2 years', pro_3y: '3 years' };
 
 export default function Subscription() {
   const { userId, businessId, isOwner, email } = useBusiness();
@@ -83,7 +83,7 @@ export default function Subscription() {
               <p className="mt-1 text-xl font-bold text-slate-900">
                 {p.code === 'trial' ? 'Free' : p.priceInr != null ? formatINR(p.priceInr) : <span className="text-sm font-medium text-slate-500">Price to be announced</span>}
               </p>
-              <p className="text-xs text-slate-500">{p.code === 'trial' ? '3 days, once per account' : `One payment, valid for ${DURATION[p.code]}`}</p>
+              <p className="text-xs text-slate-500">{p.code === 'trial' ? '7 days, once per account' : `One payment, valid for ${DURATION[p.code]}`}</p>
             </div>
           ))}
         </div>

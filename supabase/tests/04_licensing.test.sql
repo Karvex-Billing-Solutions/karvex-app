@@ -69,12 +69,12 @@ select throws_ok($$update public.account_licenses set paid_until = now() + inter
 select throws_ok($$insert into public.account_licenses (user_id) values (auth.uid())$$, '42501', null, 'or create a licence');
 select throws_ok($$select * from public.account_licenses$$, '42501', null, 'or read the licence table directly');
 select throws_ok(format($$insert into public.subscription_payments (user_id, plan, amount_inr, payment_reference, payment_date, starts_at, expires_at, activated_by, request_key)
-  values (%L, 'pro_3y', 1, 'FAKE', current_date, now(), now() + interval '3 years', %L, gen_random_uuid())$$, pg_temp.id('owner'), pg_temp.id('owner')),
+  values (%L, 'pro_1y', 1, 'FAKE', current_date, now(), now() + interval '1 year', %L, gen_random_uuid())$$, pg_temp.id('owner'), pg_temp.id('owner')),
   '42501', null, 'or record a plan payment');
 select throws_ok($$insert into public.platform_admins (user_id) values (auth.uid())$$, '42501', null, 'or make themselves an administrator');
 select throws_ok($$update public.plans set price_inr = 1$$, '42501', null, 'or change prices');
 select throws_ok($$delete from public.admin_actions$$, '42501', null, 'or touch the admin history');
-select throws_ok(format($$select public.admin_activate_plan(%L, 'pro_3y', 1, 'SELF-1', current_date, gen_random_uuid())$$, pg_temp.id('owner')),
+select throws_ok(format($$select public.admin_activate_plan(%L, 'pro_1y', 1, 'SELF-1', current_date, gen_random_uuid())$$, pg_temp.id('owner')),
   '42501', 'You do not have permission to do this', 'a customer cannot activate their own paid plan');
 select throws_ok($$select public.admin_overview()$$, '42501', null, 'or open the admin overview');
 select throws_ok($$select public.admin_customers('')$$, '42501', null, 'or list customers');
@@ -167,15 +167,15 @@ select is((select v ->> 'replayed' from r where label = 'act1b'), 'true', 'a rep
 select throws_ok(format($$select public.admin_activate_plan(%L, 'pro_2y', 4999, 'utr-1001', current_date, gen_random_uuid())$$, pg_temp.id('owner')),
   '23505', null, 'a payment reference cannot activate a plan twice');
 -- Early renewal: follows on from the current expiry.
-insert into r select 'act2', public.admin_activate_plan(pg_temp.id('owner'), 'pro_3y', 6999, 'UTR-1002', current_date, gen_random_uuid());
+insert into r select 'act2', public.admin_activate_plan(pg_temp.id('owner'), 'pro_1y', 5000, 'UTR-1002', current_date, gen_random_uuid());
 select is((select (v ->> 'starts_at')::timestamptz from r where label = 'act2'), public.plan_end(now(), 2), 'early renewal starts at the current expiry');
-select is((public.admin_customer(pg_temp.id('owner')) ->> 'paid_until')::timestamptz, public.plan_end(public.plan_end(now(), 2), 3),
-  'and adds three calendar years to it');
+select is((public.admin_customer(pg_temp.id('owner')) ->> 'paid_until')::timestamptz, public.plan_end(public.plan_end(now(), 2), 1),
+  'and adds one calendar year to it');
 select is(jsonb_array_length(public.admin_customer(pg_temp.id('owner')) -> 'payments'), 2, 'two payments are recorded, not three');
 -- Upgrade during the trial: starts now; unused trial time is not added.
 insert into r select 'trial_seed', tests.seed_business(pg_temp.id('trialer'), 'Trial Co');
 select tests.login_as(pg_temp.id('admin'), 'aal2');
-insert into r select 'act3', public.admin_activate_plan(pg_temp.id('trialer'), 'pro_3y', 6999, 'UTR-2001', current_date, gen_random_uuid());
+insert into r select 'act3', public.admin_activate_plan(pg_temp.id('trialer'), 'pro_1y', 5000, 'UTR-2001', current_date, gen_random_uuid());
 select is((select (v ->> 'starts_at')::timestamptz from r where label = 'act3'), now(), 'upgrading during the trial starts the paid plan now');
 select lives_ok($$select public.admin_set_price('pro_2y', 4999)$$, 'the administrator can set a price');
 select throws_ok($$select public.admin_set_price('trial', 1)$$, null, 'Choose a plan', 'the trial has no price');

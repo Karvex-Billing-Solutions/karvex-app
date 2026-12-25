@@ -8,8 +8,10 @@ Setup of the first admin is in DEPLOYMENT.md §1.11.
 | Plan | Length | Price |
 |---|---|---|
 | Free trial | 7 days from creating the first business (server time). Once per user and per email address. | free |
-| Pro 2 years | 2 calendar years | set in admin → *Prices* |
-| Pro 3 years | 3 calendar years | set in admin → *Prices* |
+| Pro 1 year | 1 calendar year | ₹5,000 (change in admin → *Prices*) |
+| Pro 2 years | 2 calendar years | ₹8,000 (change in admin → *Prices*) |
+
+The 3-year plan was retired on 2026-12-25.
 
 Every plan has every feature. A customer's state is worked out on each request from server timestamps:
 
@@ -29,7 +31,7 @@ Do this only after the money has arrived in KARVEX's bank account.
 
 1. Sign in at `/admin` (MFA code required).
 2. Search the customer by email, name or business name. Open them.
-3. *Activate plan*: choose Pro 2 or 3 years, enter the amount received, the bank or UPI payment
+3. *Activate plan*: choose Pro 1 or 2 years, enter the amount received, the bank or UPI payment
    reference, and the date the payment was confirmed. Type `ACTIVATE` to confirm.
 
 What the database does, in one transaction:
@@ -37,7 +39,7 @@ What the database does, in one transaction:
 - **Start date:** if the customer has a paid plan that has not ended, the new period starts at its end
   (early renewal adds the full period). Otherwise it starts now (late renewal, or upgrade from trial).
   Unused trial time is not added.
-- **End date:** same day and month, 2 or 3 years later, in Indian time. A plan started on 29 February
+- **End date:** same day and month, 1 or 2 years later, in Indian time. A plan started on 29 February
   ends on 28 February.
 - **Duplicates:** the form sends a request key, so a double click or a retried request records one
   payment. A payment reference can be used only once in total (case-insensitive); reusing it is
