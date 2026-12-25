@@ -7,7 +7,7 @@ Setup of the first admin is in DEPLOYMENT.md §1.11.
 
 | Plan | Length | Price |
 |---|---|---|
-| Free trial | 72 hours from creating the first business (server time). Once per user and per email address. | free |
+| Free trial | 7 days from creating the first business (server time). Once per user and per email address. | free |
 | Pro 2 years | 2 calendar years | set in admin → *Prices* |
 | Pro 3 years | 3 calendar years | set in admin → *Prices* |
 

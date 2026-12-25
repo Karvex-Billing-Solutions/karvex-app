@@ -26,7 +26,7 @@
   transaction-local, so it cannot carry over to another request. Reads, exports, printing and account
   security stay available. Licence, payment, price and admin tables have RLS on with no policies and no
   grants: customers cannot read or change them except through `subscription_status()` (own data only).
-- **Trial:** 72 hours from creating the first business, only after email confirmation, once per user and
+- **Trial:** 7 days from creating the first business, only after email confirmation, once per user and
   once per normalised email address (`trial_grants` survives account deletion).
 - **Platform admins** are rows in `platform_admins`, insertable only with database access. Every admin
   function requires that row *and* an `aal2` (MFA-verified) session, is rate limited, and writes an

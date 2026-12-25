@@ -1,4 +1,4 @@
--- A shop gets a 7-day trial, KARVEX keeps 72 hours; a trial can be extended up to 30 days, never cut short.
+-- A shop and KARVEX both get a 7-day trial; a trial can be extended up to 30 days, never cut short.
 begin;
 select plan(8);
 
@@ -16,7 +16,7 @@ select tests.logout();
 select is((select l.trial_ends_at - l.trial_started_at from public.account_licenses l where l.user_id = (select shop_owner from t)),
   interval '168 hours', 'the shop trial is 7 days');
 select is((select l.trial_ends_at - l.trial_started_at from public.account_licenses l where l.user_id = (select suite_owner from t)),
-  interval '72 hours', 'the KARVEX trial is still 72 hours');
+  interval '168 hours', 'the KARVEX trial is also 7 days');
 select lives_ok(format($$update public.account_licenses set trial_ends_at = trial_started_at + interval '12 days' where user_id = %L$$, (select shop_owner from t)),
   'the platform owner can extend a trial');
 select throws_ok(format($$update public.account_licenses set trial_ends_at = trial_started_at + interval '31 days' where user_id = %L$$, (select shop_owner from t)),

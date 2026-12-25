@@ -23,7 +23,7 @@ grant execute on function pg_temp.id(text) to public;
 
 /* ---------- trial ---------- */
 select is((select trial_ends_at - trial_started_at from public.account_licenses where user_id = pg_temp.id('owner')),
-  interval '72 hours', 'a new verified account gets a 72-hour trial when it creates its first business');
+  interval '168 hours', 'a new verified account gets a 7-day trial when it creates its first business');
 select is((select trial_started_at from public.account_licenses where user_id = pg_temp.id('owner')), now(),
   'the trial starts at the server''s time');
 select tests.login_as(pg_temp.id('owner'));
@@ -98,14 +98,14 @@ select lives_ok(format($$select public.save_credit_note(%L, jsonb_build_object('
 select tests.logout();
 
 /* ---------- expiry ---------- */
-update public.account_licenses set trial_started_at = now() - interval '73 hours', trial_ends_at = now() - interval '1 hour'
+update public.account_licenses set trial_started_at = now() - interval '169 hours', trial_ends_at = now() - interval '1 hour'
  where user_id = pg_temp.id('owner');
 create temp table before_exp as select (select count(*) from public.vouchers where business_id = pg_temp.id('biz')) as bills,
   (select stock from public.items where id = pg_temp.id('item')) as stock;
 grant select on before_exp to public;
 
 select tests.login_as(pg_temp.id('owner'));
-select is(public.subscription_status(pg_temp.id('biz')) ->> 'state', 'expired', 'after 72 hours the trial has ended (server time)');
+select is(public.subscription_status(pg_temp.id('biz')) ->> 'state', 'expired', 'after 7 days the trial has ended (server time)');
 select throws_ok(format($$select public.save_voucher(%L, null, tests.sale(%L, 1))$$, pg_temp.id('biz'), pg_temp.id('item')),
   'KX402', null, 'expired: no new invoices');
 select throws_ok(format($$select public.save_voucher(%L, %L, tests.sale(%L, 1))$$, pg_temp.id('biz'), (select v ->> 'id' from r where label = 'sale2'), pg_temp.id('item')),

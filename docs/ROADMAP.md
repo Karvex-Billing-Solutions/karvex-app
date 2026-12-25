@@ -33,7 +33,7 @@ credited). Still to do, after the CA answers CA_REVIEW.md items 10–11a:
 - Import items and parties from CSV/Excel (preview, validation report, all-or-nothing).
 
 ## 5. Online payments for plans
-Plans, a 72-hour trial, server-side expiry and manual activation by an admin are **built**
+Plans, a 7-day trial, server-side expiry and manual activation by an admin are **built**
 (OPERATIONS.md). Not built, and only worth adding once manual activation becomes a burden:
 - Payment provider checkout (Razorpay or Cashfree). A Supabase Edge Function receives the webhook,
   verifies the HMAC signature, is idempotent on the event id, and calls the same activation logic as

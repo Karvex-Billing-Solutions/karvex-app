@@ -21,7 +21,7 @@ You are responsible for activity under your account and for the people you give 
 
 ## 3. Trial and plans
 
-- **Free trial:** 72 hours from creating your first business, once per person and email address.
+- **Free trial:** 7 days from creating your first business, once per person and email address.
 - **Pro 2 years / Pro 3 years:** one payment in advance for 2 or 3 calendar years. All plans include
   all features. Prices are shown on the Subscription page [and include / exclude GST].
 - A plan is activated after we confirm your payment. Renewing early adds the new period after the current

@@ -61,7 +61,9 @@ type Mode = 'signin' | 'signup' | 'forgot';
 
 /** Sign in, create an account, or request a password reset link. */
 export function AuthScreen({ notice = '' }: { notice?: string }) {
-  const [mode, setMode] = useState<Mode>('signin');
+  // The landing page's "Start free trial" links to /?signup, which opens the sign-up form.
+  const [mode, setMode] = useState<Mode>(() =>
+    !notice && new URLSearchParams(window.location.search).has('signup') ? 'signup' : 'signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

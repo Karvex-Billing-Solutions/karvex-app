@@ -114,7 +114,7 @@ Repository → Settings → Environments → create `staging` and `production`.
 
 1. Staging Supabase project: steps 1.1–1.12. Staging Worker deployed from the release commit.
 2. On staging: sign up (CAPTCHA shown, confirmation email arrives via Resend), confirm, create the
-   business (trial starts, 72 h shown), create a bill, a payment and a credit note, print, export.
+   business (trial starts, 7 days shown), create a bill, a payment and a credit note, print, export.
    Reset the password from the email link. Enrol MFA, sign out and back in.
 3. On staging as the admin (MFA): find the test account, activate Pro 2 years with a test payment
    reference, check the customer's *Subscription* page, suspend and restore it.
