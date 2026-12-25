@@ -100,7 +100,7 @@ test('an administrator activates a plan with a payment reference after typing a 
   expect(body.p_key).toMatch(/^[0-9a-f-]{36}$/);
 });
 
-test('the admin panel lists KARVEX and KARVEX Shop customers separately', async ({ page }) => {
+test('the admin panel lists only KARVEX customers and KARVEX plans', async ({ page }) => {
   const shopBob = { ...BOB, product: 'shop' as const };
   const api = new MockSupabase([ALICE, shopBob]);
   api.adminStatus[ALICE.id] = 'ok';
@@ -108,21 +108,10 @@ test('the admin panel lists KARVEX and KARVEX Shop customers separately', async 
   await expect(page.getByText('KARVEX customers')).toBeVisible();
   await expect(page.getByRole('cell', { name: ALICE.email })).toBeVisible();
   await expect(page.getByRole('cell', { name: BOB.email })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'KARVEX Shop' }).click();
-  await expect(page.getByText('KARVEX Shop customers')).toBeVisible();
-  await expect(page.getByRole('cell', { name: BOB.email })).toBeVisible();
-  await expect(page.getByRole('cell', { name: ALICE.email })).toHaveCount(0);
-  expect(api.calls.some((c) => c.path.includes('/rpc/admin_customers') && (c.body as { p_product?: string }).p_product === 'shop')).toBe(true);
-  await expect(page.getByText('KARVEX Shop prices')).toBeVisible();
-  await expect(page.getByLabel('Shop 1 year (₹)')).toHaveValue('2999');
-  await page.getByText(BOB.email).click();
-  // A shop customer is offered only the shop plans.
-  const planSelect = page.getByRole('combobox').filter({ hasText: 'Shop 1 year' });
-  await expect(planSelect.locator('option')).toHaveText(['Shop 1 year · ₹2,999', 'Shop 2 years · ₹5,499', 'Shop 3 years · ₹7,499']);
-  await page.getByRole('button', { name: 'Move to KARVEX', exact: true }).click();
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
-  await expect(page.getByText('Moved to KARVEX')).toBeVisible();
-  expect(api.calls.find((c) => c.path.includes('/rpc/admin_set_product'))!.body).toMatchObject({ p_user: BOB.id, p_product: 'suite' });
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByText(/KARVEX Shop|Shop \d year/)).toHaveCount(0);
+  expect(api.calls.filter((c) => c.path.includes('/rpc/admin_customers')).every((c) => (c.body as { p_product?: string }).p_product === 'suite')).toBe(true);
+  await expect(page.getByText('KARVEX prices')).toBeVisible();
 });
 
 test('a KARVEX Shop account signing in on the KARVEX website is told to use the Shop website', async ({ page }) => {
