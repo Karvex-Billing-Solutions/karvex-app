@@ -19,9 +19,9 @@
     },
     "production": {
       "name": "karvex",
-      "workers_dev": false
-      // Add the custom domain here once DNS is on Cloudflare, e.g.:
-      // "routes": [{ "pattern": "app.example.in", "custom_domain": true }]
+      "workers_dev": false,
+      // karvexglobal.in is on Cloudflare; Cloudflare issues the certificate for this hostname.
+      "routes": [{ "pattern": "app.karvexglobal.in", "custom_domain": true }]
     }
   }
 }
