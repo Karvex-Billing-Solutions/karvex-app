@@ -17,6 +17,7 @@ export type EmailLink = 'confirmed' | 'expired' | null;
 function readEmailLink(): EmailLink {
   if (typeof window === 'undefined' || window.location.pathname !== '/') return null;
   const q = new URLSearchParams(`${window.location.search}&${window.location.hash.slice(1)}`);
+  if (q.has('token_hash')) return null; // handled by tokenLinkResult below
   if (q.get('error_code') || q.get('error')) return 'expired';
   if (q.has('code') || q.get('type') === 'signup') return 'confirmed';
   return null;
@@ -34,6 +35,34 @@ export const supabase: SupabaseClient | null = env
   : null;
 
 export const supabaseConfigured = supabase !== null;
+
+/*
+ * Links in KARVEX's own emails carry ?token_hash=…&type=… (set in Supabase → Auth → Email templates).
+ * Unlike the default links they work in any browser or device, e.g. a reset asked for on the computer and
+ * opened on the phone. The app verifies the token itself, once, and removes it from the address.
+ */
+export type TokenLinkResult = 'recovery' | 'confirmed' | 'reset-expired' | 'confirm-expired' | null;
+function readTokenLink(): { tokenHash: string; type: 'recovery' | 'email' } | null {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const tokenHash = q.get('token_hash');
+  const type = q.get('type');
+  if (!tokenHash) return null;
+  if (type === 'recovery') return { tokenHash, type: 'recovery' };
+  if (type === 'email' || type === 'signup') return { tokenHash, type: 'email' };
+  return null;
+}
+const tokenLink = readTokenLink();
+/** The kind of email link this page was opened with, known at once (verification happens later). */
+export const tokenLinkKind: 'recovery' | 'email' | null = tokenLink?.type ?? null;
+/** What the email link this page was opened with turned out to be (null: none). Resolves once verified. */
+export const tokenLinkResult: Promise<TokenLinkResult> = (async () => {
+  if (!tokenLink || !supabase) return null;
+  window.history.replaceState(null, '', tokenLink.type === 'recovery' ? '/reset-password' : '/');
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenLink.tokenHash, type: tokenLink.type });
+  if (tokenLink.type === 'recovery') return error ? 'reset-expired' : 'recovery';
+  return error ? 'confirm-expired' : 'confirmed';
+})();
 
 /** The client, for code that only runs once the app is configured. */
 export function db(): SupabaseClient {

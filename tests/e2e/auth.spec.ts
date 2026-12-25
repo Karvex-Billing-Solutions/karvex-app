@@ -97,9 +97,40 @@ test('password reset request shows a neutral message (no account enumeration)', 
   await page.getByRole('button', { name: 'Forgot password?' }).click();
   await page.getByLabel('Email').fill('anyone@example.test');
   await page.getByRole('button', { name: 'Send reset link' }).click();
-  await expect(page.getByText(/If an account exists for anyone@example.test/)).toBeVisible();
+  await expect(page.getByText(/If anyone@example.test has a KARVEX account, we have sent it a link/)).toBeVisible();
   const recover = api.calls.find((c) => c.path.startsWith('/auth/v1/recover'));
   expect(recover).toBeTruthy();
+});
+
+test('a reset link from the email works in any browser (token link) and leaves no token in the address', async ({ page }) => {
+  const api = new MockSupabase();
+  api.verifyFor = ALICE;
+  await api.install(page);
+  await page.goto(`${APP}/reset-password?token_hash=good-reset&type=recovery`);
+  await expect(page.getByText('Set a new password')).toBeVisible();
+  expect(new URL(page.url()).search).toBe('');
+  expect(api.calls.find((c) => c.path.startsWith('/auth/v1/verify'))!.body).toMatchObject({ token_hash: 'good-reset', type: 'recovery' });
+});
+
+test('an expired or used reset link says so and offers a new one', async ({ page }) => {
+  const api = new MockSupabase();
+  await api.install(page);
+  await page.goto(`${APP}/reset-password?token_hash=old&type=recovery`);
+  await expect(page.getByText(/That reset link has expired or was already used/)).toBeVisible();
+  await expect(page.getByText('Set a new password')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Forgot password?' })).toBeVisible();
+});
+
+test('a confirmation link from the email (token link) confirms and asks the person to sign in', async ({ page }) => {
+  const api = new MockSupabase();
+  api.verifyFor = ALICE;
+  await api.install(page);
+  await page.goto(`${APP}/?token_hash=good-confirm&type=email`);
+  await expect(page.getByText('Email confirmed. Now sign in with your email and password.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('');
+  await signIn(page, ALICE);
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
 });
 
 test('opening /reset-password without a valid link does not offer to set a password', async ({ page }) => {

@@ -142,7 +142,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
       } else {
         const { error: err } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${window.location.origin}/reset-password`, captchaToken });
         if (err) setError(authMessage(err.message));
-        else setInfo(`If an account exists for ${mail}, a password reset link is on its way.`);
+        else setInfo(`Check your inbox (and spam folder). If ${mail} has a KARVEX account, we have sent it a link to set a new password. The link works once, within 1 hour, on any device.`);
       }
   };
 

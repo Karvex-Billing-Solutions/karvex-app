@@ -54,6 +54,8 @@ export class MockSupabase {
   refreshFails = false;
   /** The account a sign-up confirmation code signs in (PKCE exchange); none = the code cannot be exchanged. */
   exchangeCodeFor: Account | null = null;
+  /** Account that a valid token_hash email link (/auth/v1/verify) signs in; null: every token has expired. */
+  verifyFor: Account | null = null;
   offline = false;
   /** Start with an empty inventory; items created through the app are kept here. */
   noItems = false;
@@ -124,6 +126,13 @@ export class MockSupabase {
       return json(200, { id: '33333333-3333-4333-8333-333333333333', aud: 'authenticated', role: '', email: b.email, confirmation_sent_at: new Date().toISOString(), app_metadata: {}, user_metadata: {}, identities: [{}] });
     }
     if (url.pathname === '/auth/v1/recover') return json(200, {});
+    // Links from KARVEX's emails (token_hash): 'good-…' is accepted for verifyFor, anything else has expired.
+    if (url.pathname === '/auth/v1/verify') {
+      const b = body as { token_hash?: string };
+      if (!this.verifyFor || !b.token_hash?.startsWith('good')) return json(403, { code: 403, error_code: 'otp_expired', msg: 'Email link is invalid or has expired' });
+      this.current = this.verifyFor;
+      return json(200, session(this.verifyFor));
+    }
     if (url.pathname.startsWith('/auth/v1/factors')) return json(200, {});
 
     // ---- Data: always scoped to the account in the token ----
