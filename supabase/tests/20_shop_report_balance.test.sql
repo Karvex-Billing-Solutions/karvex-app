@@ -1,7 +1,7 @@
 -- KARVEX Shop reports: the Balance column is the part of each day's bills not paid at the counter.
 -- "Today" is the date in India, as the shop sees it (the server's own date can be a day behind).
 begin;
-select plan(6);
+select plan(10);
 
 create temp table t as select tests.create_user('rep-bal-owner@test.local') as owner;
 grant all on t to public;
@@ -31,6 +31,7 @@ select is((select (v ->> 'sales')::numeric from r), 1700::numeric, 'sales of the
 select is((select (v ->> 'balance')::numeric from r), 1200::numeric, 'Rs 1000 + Rs 200 were left on balance');
 select is((select (v -> 'days' -> 0 ->> 'balance')::numeric from r), 1200::numeric, 'and the day shows the same balance');
 select is((select (v ->> 'cash_in')::numeric from r), 500::numeric, 'Rs 500 cash was received on the bills');
+select is((select (v ->> 'balance_received')::numeric from r), 0::numeric, 'no balance has been paid yet');
 
 -- Rahul pays Rs 400 later the same day: it is cash received; the balance given that day stays.
 select public.shop_receive_payment((s ->> 'business')::uuid, (select id from public.parties where name = 'Rahul'), 400, 'Cash', gen_random_uuid()) from t;
@@ -38,6 +39,12 @@ select is((select (public.shop_report((s ->> 'business')::uuid, (now() at time z
   'a balance paid later counts as cash received');
 select is((select (public.shop_report((s ->> 'business')::uuid, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date) ->> 'balance')::numeric from t), 1200::numeric,
   'the balance given on the day does not change');
+-- The report says how much of the money received was balance paid later, so cash can be read against sales.
+create temp table r2 as select public.shop_report((s ->> 'business')::uuid, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date) as v from t;
+grant all on r2 to public;
+select is((select (v ->> 'balance_received')::numeric from r2), 400::numeric, 'Rs 400 of what was received is balance paid later');
+select is((select (v ->> 'balance_received_cash')::numeric from r2), 400::numeric, 'all of it in cash');
+select is((select (v -> 'days' -> 0 ->> 'balance_received')::numeric from r2), 400::numeric, 'and the day shows it too');
 select tests.logout();
 
 select * from finish();
