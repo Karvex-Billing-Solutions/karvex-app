@@ -77,6 +77,8 @@ test('an administrator without a verified second step sees no customer data', as
   api.adminStatus[ALICE.id] = 'mfa_required';
   await open(page, api, '/admin');
   await expect(page.getByText('Two-step verification required')).toBeVisible();
+  // It can be set up right there, without going through the customer app.
+  await expect(page.getByRole('button', { name: 'Set up authenticator app' })).toBeVisible();
   expect(api.count('/rpc/admin_')).toBe(0);
 });
 

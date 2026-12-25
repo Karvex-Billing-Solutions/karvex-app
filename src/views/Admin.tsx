@@ -12,6 +12,7 @@ import { PRODUCT_NAMES, customerAppUrl, type Product } from '@/lib/config';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
+import TwoStepSetup from '@/components/TwoStepSetup';
 import { LoadError } from '@/components/QueryState';
 import { useToast } from '@/components/toast-context';
 import { useConfirm } from '@/components/confirm-context';
@@ -31,6 +32,7 @@ interface Props { userId: string; email: string; onSignOut: () => void | Promise
 
 export default function AdminPanel({ userId, email, onSignOut }: Props) {
   const status = useQuery({ queryKey: ['u', userId, 'admin', 'status'], queryFn: api.platformAdminStatus, staleTime: 60_000 });
+  const qc = useQueryClient();
 
   const frame = (body: React.ReactNode) => (
     <div className="min-h-screen bg-slate-100 font-sans text-slate-800">
@@ -54,10 +56,11 @@ export default function AdminPanel({ userId, email, onSignOut }: Props) {
   if (status.data === 'none') return frame(<div className="card p-6 text-sm text-slate-700">This account does not have access to KARVEX administration.</div>);
   if (status.data === 'mfa_required') {
     return frame(
-      <div className="card p-6 text-sm text-slate-700 space-y-2">
+      <div className="card p-6 text-sm text-slate-700 space-y-3">
         <p className="font-semibold text-slate-900">Two-step verification required</p>
-        <p>Administration needs a session confirmed with an authenticator code. Turn on two-step verification in My Account,
-          then sign out and sign in again with your code.</p>
+        <p>Administration needs a sign-in confirmed with a code from an authenticator app (Google Authenticator,
+          Microsoft Authenticator and others). Set it up here once; after that, every sign-in asks for a code.</p>
+        <TwoStepSetup onDone={() => qc.invalidateQueries({ queryKey: ['u', userId, 'admin', 'status'] })} />
       </div>,
     );
   }
