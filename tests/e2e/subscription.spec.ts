@@ -114,6 +114,21 @@ test('the admin panel lists only KARVEX customers and KARVEX plans', async ({ pa
   await expect(page.getByText('KARVEX prices')).toBeVisible();
 });
 
+test('the administrator has a Security page: password, authenticator apps and sessions', async ({ page }) => {
+  const api = new MockSupabase();
+  api.adminStatus[ALICE.id] = 'ok';
+  await open(page, api, '/admin');
+  await expect(page.getByText('KARVEX customers')).toBeVisible();
+  await page.getByRole('button', { name: 'Security', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Password' })).toBeVisible();
+  await expect(page.getByLabel('Current password')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Authenticator apps' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a backup authenticator app' })).toBeVisible();
+  await expect(page.getByText(/30 minutes without activity, and 12 hours/)).toBeVisible();
+  await page.getByRole('button', { name: 'Customers', exact: true }).click();
+  await expect(page.getByText('KARVEX customers')).toBeVisible();
+});
+
 test('a KARVEX Shop account signing in on the KARVEX website is told to use the Shop website', async ({ page }) => {
   const shopAlice = { ...ALICE, product: 'shop' as const };
   const api = new MockSupabase([shopAlice, BOB]);

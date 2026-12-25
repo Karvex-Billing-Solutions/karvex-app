@@ -1,7 +1,7 @@
 // KARVEX's internal administration: customers, their plans, manual plan activation, suspension, prices
 // and the history of every admin action. Shows account and plan data only, never customers' records.
 // Every action is checked by the database (platform admin + two-step verification) and logged there.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, ShieldCheck } from 'lucide-react';
 import * as api from '@/lib/api';
@@ -13,6 +13,9 @@ import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
 import TwoStepSetup from '@/components/TwoStepSetup';
+import AdminSecurity from '@/views/AdminSecurity';
+import { supabase } from '@/lib/supabase';
+import { adminSessionOver, secondStepAt } from '@/lib/adminSession';
 import { LoadError } from '@/components/QueryState';
 import { useToast } from '@/components/toast-context';
 import { useConfirm } from '@/components/confirm-context';
@@ -27,9 +30,47 @@ function usePlans(userId: string) {
   return useQuery({ queryKey: ['u', userId, 'admin', 'plans'], queryFn: api.adminPlans, staleTime: 60_000 });
 }
 
-interface Props { userId: string; email: string; onSignOut: () => void | Promise<void> }
+interface Props {
+  userId: string;
+  email: string;
+  onSignOut: () => void | Promise<void>;
+  /** Ends the sign-in and tells the sign-in screen why. */
+  onTimeout: (reason: string) => void | Promise<void>;
+}
 
-export default function AdminPanel({ userId, email, onSignOut }: Props) {
+const ACTIVITY_KEY = 'karvex-admin-activity';
+
+/** Ends the admin sign-in after 30 idle minutes, or 12 hours after the code was entered. Shared across tabs. */
+function useAdminSessionLimits(onTimeout: (reason: string) => void | Promise<void>) {
+  const end = useRef(onTimeout);
+  useEffect(() => { end.current = onTimeout; }, [onTimeout]);
+  useEffect(() => {
+    let ended = false;
+    const touch = () => localStorage.setItem(ACTIVITY_KEY, String(Date.now()));
+    touch();
+    const check = async () => {
+      if (ended) return;
+      const last = Number(localStorage.getItem(ACTIVITY_KEY)) || Date.now();
+      const { data } = await supabase!.auth.getSession();
+      const reason = adminSessionOver(Date.now(), last, data.session ? secondStepAt(data.session.access_token) : null);
+      if (reason) { ended = true; await end.current(reason); }
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const e of events) window.addEventListener(e, touch, { passive: true });
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => void check(), 30_000);
+    return () => {
+      for (const e of events) window.removeEventListener(e, touch);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
+  }, []);
+}
+
+export default function AdminPanel({ userId, email, onSignOut, onTimeout }: Props) {
+  useAdminSessionLimits(onTimeout);
+  const [view, setView] = useState<'customers' | 'security'>('customers');
   const status = useQuery({ queryKey: ['u', userId, 'admin', 'status'], queryFn: api.platformAdminStatus, staleTime: 60_000 });
   const qc = useQueryClient();
 
@@ -42,8 +83,13 @@ export default function AdminPanel({ userId, email, onSignOut }: Props) {
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span className="text-slate-500">{email}</span>
+          {status.data === 'ok' && (
+            <button type="button" className="text-brand-700 hover:underline" onClick={() => setView(view === 'security' ? 'customers' : 'security')}>
+              {view === 'security' ? 'Customers' : 'Security'}
+            </button>
+          )}
           <a href={customerAppUrl(window.location.hostname)} className="text-brand-700 hover:underline">Back to app</a>
-          <button className="btn btn-secondary" onClick={onSignOut}>Sign out</button>
+          <button className="btn btn-secondary" onClick={() => onSignOut()}>Sign out</button>
         </div>
       </header>
       <main className="p-4 sm:p-6 max-w-[1200px] mx-auto space-y-4">{body}</main>
@@ -63,7 +109,7 @@ export default function AdminPanel({ userId, email, onSignOut }: Props) {
       </div>,
     );
   }
-  return frame(<AdminHome userId={userId} />);
+  return frame(view === 'security' ? <AdminSecurity email={email} /> : <AdminHome userId={userId} />);
 }
 
 function AdminHome({ userId }: { userId: string }) {

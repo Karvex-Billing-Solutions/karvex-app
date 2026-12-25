@@ -19,7 +19,7 @@ export default function TwoStepSetup({ onDone }: { onDone: (factorId: string) =>
     // Remove an unfinished earlier attempt so a new QR code can be issued.
     const { data: list } = await mfa.listFactors();
     for (const f of list?.all ?? []) if (f.status === 'unverified') await mfa.unenroll({ factorId: f.id });
-    const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: `KARVEX ${new Date().toISOString().slice(0, 10)}` });
+    const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: `KARVEX ${new Date().toISOString().slice(0, 19).replace('T', ' ')}` });
     if (error || !data) { notify(authMessage(error?.message ?? 'Could not start setup'), 'error'); return; }
     setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
     setCode('');

@@ -54,3 +54,18 @@ export function takeRecovery(): boolean {
   recoveryPending = false;
   return r;
 }
+
+/**
+ * Checks an account's password without touching this browser's session: it signs in on a separate,
+ * unsaved client and ends that sign-in at once. Returns Supabase's error message, or null when right.
+ */
+export async function checkPassword(email: string, password: string, captchaToken?: string): Promise<string | null> {
+  if (!env) return 'The app is not configured';
+  const probe = createClient(env.supabaseUrl, env.supabaseKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'karvex-password-check' },
+  });
+  const { error } = await probe.auth.signInWithPassword({ email, password, options: { captchaToken } });
+  if (error) return error.message;
+  await probe.auth.signOut({ scope: 'local' });
+  return null;
+}

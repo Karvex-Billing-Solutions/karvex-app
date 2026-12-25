@@ -3,16 +3,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/toast-context';
 import { useConfirm } from '@/components/confirm-context';
 import Field, { inputClass } from '@/components/Field';
-import { passwordError, profileError } from '@/lib/validation';
+import { profileError } from '@/lib/validation';
 import { useBusy } from '@/lib/useBusy';
 import { supabase } from '@/lib/supabase';
 import * as api from '@/lib/api';
-import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
+import { authMessage } from '@/lib/authMessages';
 import { useBusiness } from '@/store/session';
-import { captchaEnabled } from '@/lib/env';
-import Turnstile from '@/components/Turnstile';
 import TwoStepSetup from '@/components/TwoStepSetup';
-import { User, Mail, Phone, MapPin, LogOut, Lock, ShieldCheck } from 'lucide-react';
+import ChangePassword from '@/components/ChangePassword';
+import { User, Mail, Phone, MapPin, LogOut, ShieldCheck } from 'lucide-react';
 
 interface UserAccountProps {
   onLogout: () => void;
@@ -39,29 +38,6 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
       } catch (e) {
         notify(api.friendlyError(e).message, 'error');
       }
-    });
-  };
-
-  // Password change: the current password is checked again first, then other sessions are ended.
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [captchaToken, setCaptchaToken] = useState('');
-  const [captchaReset, setCaptchaReset] = useState(0);
-  const changePassword = () => {
-    if (captchaEnabled && !captchaToken) { notify('Complete the security check first', 'error'); return; }
-    if (!pw.current) { notify('Enter your current password', 'error'); return; }
-    const pwProblem = passwordError(pw.next, MIN_PASSWORD);
-    if (pwProblem) { notify(`New ${pwProblem.toLowerCase()}`, 'error'); return; }
-    if (pw.next !== pw.confirm) { notify('New passwords do not match', 'error'); return; }
-    run(async () => {
-      const auth = supabase!.auth;
-      const check = await auth.signInWithPassword({ email, password: pw.current, options: { captchaToken: captchaToken || undefined } });
-      if (captchaEnabled) setCaptchaReset((n) => n + 1);
-      if (check.error) { notify(/invalid login/i.test(check.error.message) ? 'Current password is not correct' : authMessage(check.error.message), 'error'); return; }
-      const { error } = await auth.updateUser({ password: pw.next });
-      if (error) { notify(authMessage(error.message), 'error'); return; }
-      await auth.signOut({ scope: 'others' });
-      setPw({ current: '', next: '', confirm: '' });
-      notify('Password changed. Other devices have been signed out.');
     });
   };
 
@@ -153,13 +129,7 @@ export default function UserAccount({ onLogout }: UserAccountProps) {
       <div className="card p-5">
         <h3 className="card-title mb-1">Password</h3>
         <p className="text-xs text-slate-500 mb-5">Enter your current password to set a new one. Other devices are signed out afterwards.</p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Field required label="Current password"><div className="relative"><Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="password" autoComplete="current-password" className={`${inputClass} pl-9`} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div></Field>
-          <Field required label="New password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-          <Field required label="Confirm new password"><input type="password" autoComplete="new-password" className={inputClass} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
-        </div>
-        {captchaEnabled && <div className="mt-4 flex"><Turnstile onToken={setCaptchaToken} resetKey={captchaReset} /></div>}
-        <div className="mt-6"><button onClick={changePassword} disabled={busy} className="btn btn-primary disabled:opacity-60">Change Password</button></div>
+        <ChangePassword email={email} />
       </div>
 
       <div className="card p-5">
