@@ -4,18 +4,53 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Page not found · KARVEX</title>
-  <link rel="icon" type="image/png" href="/logo-dark.png" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/png" href="/logo-dark.png" media="(prefers-color-scheme: light)" />
+  <link rel="icon" type="image/png" href="/logo-light.png" media="(prefers-color-scheme: dark)" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
-  <main class="section">
-    <div class="wrap" style="text-align:center">
-      <img src="/logo-dark.png" alt="KARVEX" width="64" height="55" style="margin:0 auto 24px" />
+<body class="page-404">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="KARVEX home">
+        <img src="/logo-light.png" alt="" width="32" height="27" />
+        <span>KARVEX</span>
+      </a>
+      <div class="top-actions">
+        <a class="top-signin" href="https://app.karvexglobal.in/">Sign in</a>
+        <a class="btn btn-paper" href="https://app.karvexglobal.in/?signup">Start free trial</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="lost">
+    <div class="wrap lost-inner">
+      <p class="overline">Error 404</p>
       <h1>Page not found</h1>
-      <p class="section-lead">The page you opened does not exist.</p>
-      <a class="btn btn-primary" href="/">Go to the home page</a>
-      <a class="btn btn-ghost" href="https://app.karvexglobal.in/">Sign in to KARVEX</a>
+      <p class="lead">The page you opened does not exist. It may have moved, or the link may have a typing mistake.</p>
+      <div class="hero-actions">
+        <a class="btn btn-ink btn-lg" href="/">Go to the home page</a>
+        <a class="text-link" href="https://app.karvexglobal.in/">Sign in to KARVEX</a>
+      </div>
+      <dl class="lost-ref">
+        <dt>Phone</dt><dd><a class="text-link" href="tel:+919741509434">+91 97415 09434</a></dd>
+        <dt>Email</dt><dd><a class="text-link" href="mailto:supportkarvexglobal@gmail.com">supportkarvexglobal@gmail.com</a></dd>
+      </dl>
     </div>
   </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <span class="brand brand-small"><img src="/logo-light.png" alt="" width="20" height="17" /> KARVEX</span>
+      <span class="foot-copy">© 2026 KARVEX. GST billing for small businesses in India.</span>
+      <span class="foot-links">
+        <a href="tel:+919741509434">+91 97415 09434</a>
+        <a href="https://app.karvexglobal.in/">Sign in</a>
+      </span>
+    </div>
+  </footer>
 </body>
 </html>
