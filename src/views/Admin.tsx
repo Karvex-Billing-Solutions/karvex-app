@@ -8,7 +8,7 @@ import * as api from '@/lib/api';
 import { requestKey, useDebounced } from '@/lib/hooks';
 import { formatINR, fmtDay, todayISO } from '@/lib/format';
 import { fmtDateTime, stateLabel, statePill } from '@/lib/license';
-import { PRODUCT_NAMES, type Product } from '@/lib/config';
+import { PRODUCT_NAMES, customerAppUrl, type Product } from '@/lib/config';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
@@ -41,7 +41,7 @@ export default function AdminPanel({ userId, email, onSignOut }: Props) {
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span className="text-slate-500">{email}</span>
-          <a href="/" className="text-brand-700 hover:underline">Back to app</a>
+          <a href={customerAppUrl(window.location.hostname)} className="text-brand-700 hover:underline">Back to app</a>
           <button className="btn btn-secondary" onClick={onSignOut}>Sign out</button>
         </div>
       </header>

@@ -21,7 +21,11 @@
       "name": "karvex",
       "workers_dev": false,
       // karvexglobal.in is on Cloudflare; Cloudflare issues the certificate for this hostname.
-      "routes": [{ "pattern": "app.karvexglobal.in", "custom_domain": true }]
+      "routes": [
+        { "pattern": "app.karvexglobal.in", "custom_domain": true },
+        // Administration only (see src/lib/config.ts). Meant to sit behind Cloudflare Access.
+        { "pattern": "admin.karvexglobal.in", "custom_domain": true }
+      ]
     }
   }
 }

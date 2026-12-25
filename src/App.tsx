@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/confirm-context';
 import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
 import BusinessProvider from '@/store/BusinessProvider';
-import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL } from '@/lib/config';
+import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL, isAdminAddress } from '@/lib/config';
 import { finishEmailLink, pendingEmailLink, supabase, supabaseConfigured, takeRecovery } from '@/lib/supabase';
 import { envError } from '@/lib/env';
 import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
@@ -259,7 +259,7 @@ function CloudRoot() {
   const memberships = useQuery({
     queryKey: ['u', userId, 'memberships'],
     queryFn: () => listMemberships(userId!),
-    enabled: !!userId && mfaKnown && !needsMfa && !recovery,
+    enabled: !!userId && mfaKnown && !needsMfa && !recovery && !isAdminAddress(window.location.hostname, pathname),
   });
 
   const signOut = async () => {
@@ -278,7 +278,7 @@ function CloudRoot() {
   if (needsMfa) return <MfaChallengeScreen onSignOut={signOut} />;
   // KARVEX's own administration. Who may use it is decided by the database (platform admin + two-step
   // verification); this only chooses the screen.
-  if (pathname.replace(/\/$/, '') === '/admin') {
+  if (isAdminAddress(window.location.hostname, pathname)) {
     return (
       <Suspense fallback={<Centered><p className="text-sm text-slate-600">Loading…</p></Centered>}>
         <AdminPanel userId={session.user.id} email={session.user.email ?? ''} onSignOut={signOut} />

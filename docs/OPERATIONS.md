@@ -29,7 +29,7 @@ not need their own plan.
 
 Do this only after the money has arrived in KARVEX's bank account.
 
-1. Sign in at `/admin` (MFA code required).
+1. Sign in at https://admin.karvexglobal.in (MFA code required). On staging and locally it is `/admin`.
 2. Search the customer by email, name or business name. Open them.
 3. *Activate plan*: choose Pro 1 or 2 years, enter the amount received, the bank or UPI payment
    reference, and the date the payment was confirmed. Type `ACTIVATE` to confirm.

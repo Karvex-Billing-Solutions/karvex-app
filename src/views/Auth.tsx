@@ -8,7 +8,7 @@ import { MIN_PASSWORD, authMessage } from '@/lib/authMessages';
 import { useBusy } from '@/lib/useBusy';
 import { EMAIL_RE } from '@/lib/format';
 import { businessNameError, passwordError } from '@/lib/validation';
-import { APP_NAME, PRODUCT, SUPPORT_EMAIL } from '@/lib/config';
+import { APP_NAME, PRODUCT, SUPPORT_EMAIL, isAdminAddress } from '@/lib/config';
 
 
 export function Frame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
@@ -61,9 +61,11 @@ type Mode = 'signin' | 'signup' | 'forgot';
 
 /** Sign in, create an account, or request a password reset link. */
 export function AuthScreen({ notice = '' }: { notice?: string }) {
+  // No sign-up on the admin address: accounts are made in the customer app.
+  const adminAddress = isAdminAddress(window.location.hostname, window.location.pathname);
   // The landing page's "Start free trial" links to /?signup, which opens the sign-up form.
   const [mode, setMode] = useState<Mode>(() =>
-    !notice && new URLSearchParams(window.location.search).has('signup') ? 'signup' : 'signin');
+    !notice && !adminAddress && new URLSearchParams(window.location.search).has('signup') ? 'signup' : 'signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -151,7 +153,7 @@ export function AuthScreen({ notice = '' }: { notice?: string }) {
         {mode === 'signin' && (
           <>
             <button type="button" className="text-brand-700 hover:underline" onClick={() => switchTo('forgot')}>Forgot password?</button>
-            <p className="text-slate-600">New here? <button type="button" className="text-brand-700 font-medium hover:underline" onClick={() => switchTo('signup')}>Create an account</button></p>
+            {!adminAddress && <p className="text-slate-600">New here? <button type="button" className="text-brand-700 font-medium hover:underline" onClick={() => switchTo('signup')}>Create an account</button></p>}
           </>
         )}
         {mode !== 'signin' && (
