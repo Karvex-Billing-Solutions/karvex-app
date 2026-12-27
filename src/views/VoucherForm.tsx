@@ -16,6 +16,7 @@ import { Plus, Trash2, ShoppingCart, Receipt, Pencil, Search, Printer, IndianRup
 import { CreditNoteModal, CreditNotesCard } from '@/components/CreditNotes';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
+import UnitSelect from '@/components/UnitSelect';
 import Pager from '@/components/Pager';
 import { LoadError } from '@/components/QueryState';
 import { useToast } from '@/components/toast-context';
@@ -519,8 +520,9 @@ export default function VoucherForm({ kind }: VoucherFormProps) {
           <div className="mt-3 rounded-xl border border-slate-200 p-3">
             <p className="text-sm font-medium text-slate-800 mb-2">New item</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <Field label="Item name" required className="col-span-2"><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
+              <Field label="Item name" required className="col-span-2 sm:col-span-3"><input className={inputClass} maxLength={200} value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></Field>
               <Field label="Qty" required><input type="number" min={0} step="any" className={inputClass} value={newQty || ''} placeholder="0" onChange={(e) => setNewQty(+e.target.value)} /></Field>
+              <Field label="Unit"><UnitSelect value={newItem.unit} onChange={(unit) => setNewItem({ ...newItem, unit })} /></Field>
               <Field label="Purchase price"><input type="number" min={0} step="0.01" className={inputClass} value={newItem.purchasePrice || ''} placeholder="0" onChange={(e) => setNewItem({ ...newItem, purchasePrice: +e.target.value })} /></Field>
               <Field label="GST %">
                 <select className={inputClass} value={newItem.gstRate} onChange={(e) => setNewItem({ ...newItem, gstRate: +e.target.value })}>

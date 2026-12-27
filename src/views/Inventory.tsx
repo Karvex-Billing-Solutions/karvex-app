@@ -6,6 +6,7 @@ import { itemError, stockAdjustmentError } from '@/lib/validation';
 import { Plus, Pencil, Trash2, Package, AlertTriangle, IndianRupee, Search, ArrowUpDown } from 'lucide-react';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
+import UnitSelect from '@/components/UnitSelect';
 import Pager from '@/components/Pager';
 import { LoadError } from '@/components/QueryState';
 import { useToast } from '@/components/toast-context';
@@ -243,7 +244,7 @@ export default function Inventory() {
           <Field required label="Name" className="sm:col-span-2"><input className={inputClass} maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="SKU / Code (optional)"><input className={inputClass} maxLength={50} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></Field>
           <Field label="HSN / SAC Code"><input className={inputClass} maxLength={10} value={form.hsn} placeholder="e.g. 0302" onChange={(e) => setForm({ ...form, hsn: e.target.value })} /></Field>
-          <Field label="Unit"><input className={inputClass} maxLength={20} value={form.unit} placeholder="Box, Kg, Nos" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></Field>
+          <Field label="Unit"><UnitSelect value={form.unit} onChange={(unit) => setForm({ ...form, unit })} /></Field>
           <Field label="GST Rate">
             <select className={inputClass} value={form.gstRate} onChange={(e) => setForm({ ...form, gstRate: +e.target.value })}>
               {[...new Set([...GST_RATES, form.gstRate])].sort((a, b) => a - b).map((r) => <option key={r} value={r}>{r}%</option>)}
