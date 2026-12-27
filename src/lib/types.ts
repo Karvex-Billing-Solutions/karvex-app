@@ -5,6 +5,8 @@ export type VoucherKind = 'Sale' | 'Purchase';
 export type PartyType = 'Customer' | 'Supplier';
 /** counter: billing-only login of a KARVEX Shop business (it signs in on the Shop website). */
 export type Role = 'owner' | 'staff' | 'accountant' | 'counter';
+/** Roles an owner can give to someone they invite. */
+export type InviteRole = 'staff' | 'accountant';
 export type BillStatus = 'Paid' | 'Partial' | 'Unpaid' | 'Overdue' | 'Cancelled';
 
 export const PAY_MODES: PayMode[] = ['Cash', 'UPI', 'Bank', 'Cheque'];
@@ -25,6 +27,8 @@ export interface Company {
   terms: string;
   salePrefix: string;
   purchasePrefix: string;
+  /** Inviting people is switched on for this company (only a KARVEX administrator can change it). */
+  teamEnabled: boolean;
   /** Small image data URL printed on bills; '' when none. */
   logo: string;
   updatedAt: string;

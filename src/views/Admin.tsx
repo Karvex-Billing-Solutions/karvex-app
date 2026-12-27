@@ -284,6 +284,7 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
   const refresh = () => qc.invalidateQueries({ queryKey: ['u', userId, 'admin'] });
   const activate = useMutation({ mutationFn: (a: api.ActivationInput) => api.adminActivatePlan(a, key.current), onSuccess: refresh });
   const suspend = useMutation({ mutationFn: (a: { suspend: boolean; reason: string }) => api.adminSetSuspended(customerId!, a.suspend, a.reason), onSuccess: refresh });
+  const team = useMutation({ mutationFn: (a: { id: string; on: boolean }) => api.adminSetTeam(a.id, a.on), onSuccess: refresh });
   const c = detail.data;
   // Only the plans of the customer's own product can be activated for them.
   const plans = (allPlans.data ?? []).filter((p) => p.product === c?.product);
@@ -310,6 +311,16 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
       notify(`${r.replayed ? 'Already activated' : 'Activated'}: valid until ${fmtDateTime(r.expiresAt)}`);
       key.current = requestKey();
       setForm({ ...form, amount: '', reference: '', note: '' });
+    } catch (err) {
+      notify(api.friendlyError(err).message, 'error');
+    }
+  };
+
+  const toggleTeam = async (b: { id: string; name: string; teamEnabled: boolean }) => {
+    const on = !b.teamEnabled;
+    try {
+      await team.mutateAsync({ id: b.id, on });
+      notify(`Team members turned ${on ? 'on' : 'off'} for ${b.name}`);
     } catch (err) {
       notify(api.friendlyError(err).message, 'error');
     }
@@ -348,7 +359,25 @@ function CustomerModal({ userId, customerId, onClose }: { userId: string; custom
             <div><p className="stat-label">Two-step verification</p><p>{c.mfaEnabled ? 'On' : 'Off'}</p></div>
             <div><p className="stat-label">Trial</p><p>{c.trialStartedAt ? `${fmtDateTime(c.trialStartedAt)} → ${fmtDateTime(c.trialEndsAt!)}` : 'Not started'}</p></div>
             <div><p className="stat-label">Paid plan</p><p>{c.paidUntil ? `${PLAN_NAMES[c.plan ?? ''] ?? c.plan}, ${fmtDateTime(c.paidStartedAt!)} → ${fmtDateTime(c.paidUntil)}` : 'None'}</p></div>
-            <div className="col-span-2"><p className="stat-label">Businesses owned</p><p>{c.businessNames.map((b) => b.name).join(', ') || 'None'}</p></div>
+          </div>
+          <div className="rounded-md border border-slate-200 p-3">
+            <p className="font-semibold text-slate-900">Companies and team members</p>
+            <p className="text-xs text-slate-500">On: the owner can invite staff and accountants. Off: no new people can join; existing members keep working.</p>
+            {c.businessNames.length === 0 && <p className="mt-2 text-slate-500">No company yet</p>}
+            <ul className="divide-y divide-slate-100">
+              {c.businessNames.map((b) => (
+                <li key={b.id || b.name} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 break-words text-slate-800">{b.name}</span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-slate-600">
+                    {b.teamEnabled ? 'On' : 'Off'}
+                    <button type="button" role="switch" aria-checked={b.teamEnabled} aria-label={`Team members for ${b.name}`} disabled={team.isPending || !b.id} onClick={() => toggleTeam(b)}
+                      className={`relative h-6 w-11 rounded-full transition disabled:opacity-60 ${b.teamEnabled ? 'bg-brand-600' : 'bg-slate-300'}`}>
+                      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${b.teamEnabled ? 'left-[1.375rem]' : 'left-0.5'}`} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
           {c.suspendedAt && <p className="rounded-md bg-red-50 border border-red-200 text-red-800 px-3 py-2">Suspended {fmtDateTime(c.suspendedAt)}: {c.suspendedReason}</p>}
 

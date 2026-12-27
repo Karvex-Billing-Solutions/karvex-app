@@ -60,6 +60,14 @@ export class MockSupabase {
   /** Start with an empty inventory; items created through the app are kept here. */
   noItems = false;
   noBusiness = false;
+  /** Open invitations per account id, and companies joined by accepting one. */
+  invitations: Record<string, { id: string; businessId: string; businessName: string; role: 'staff' | 'accountant'; expiresAt: string }[]> = {};
+  joined: Record<string, { businessId: string; name: string; role: string }[]> = {};
+  /** What the owner sees in Settings → Members. */
+  members: Record<string, unknown>[] = [];
+  sentInvitations: Record<string, unknown>[] = [];
+  /** The admin's team switch, for every company. */
+  teamEnabled = false;
   createdItems: Record<string, unknown>[] = [];
   /** KARVEX plan state per account id (default: an active trial with 2 days 5 hours left). */
   license: Record<string, 'trial' | 'pro' | 'expired' | 'suspended' | 'none'> = {};
@@ -149,9 +157,14 @@ export class MockSupabase {
       if (custom !== undefined) return json(200, custom);
       return json(200, this.defaultRpc(fn, who, body as Record<string, unknown>));
     }
-    if (t === 'business_members' && this.noBusiness) return json(200, []);
-    if (t === 'business_members') return json(200, [{ business_id: who.businessId, role: who.role, businesses: { name: who.company, product: who.product ?? 'suite' } }]);
-    if (t === 'businesses') return json(200, company(who));
+    const joined = (this.joined[who.id] ?? []).map((j) => ({ business_id: j.businessId, role: j.role, businesses: { name: j.name, product: 'suite' } }));
+    if (t === 'business_members' && this.noBusiness) return json(200, joined);
+    if (t === 'business_members') return json(200, [...joined, { business_id: who.businessId, role: who.role, businesses: { name: who.company, product: who.product ?? 'suite' } }]);
+    if (t === 'businesses') {
+      const j = (this.joined[who.id] ?? []).find((x) => url.search.includes(x.businessId));
+      const c = { ...company(who), team_enabled: this.teamEnabled };
+      return json(200, j ? { ...c, id: j.businessId, name: j.name } : c);
+    }
     if (t === 'profiles') return json(200, []);
     if (t.startsWith('items') && req.method() === 'POST') {
       const row = { ...(body as Record<string, unknown>), id: `${who.businessId.slice(0, 8)}-0000-4000-8000-0000000000b${this.createdItems.length}`, updated_at: '2026-01-01T00:00:00Z' };
@@ -223,6 +236,23 @@ export class MockSupabase {
         };
         return { customers: 2, trial: 1, pro: 1, expired: 0, suspended: 0, serverTime: '2026-12-10T10:00:00Z', byProduct: { suite: counts('suite'), shop: counts('shop') } };
       }
+      case 'my_invitations': return this.invitations[a.id] ?? [];
+      case 'respond_invitation': {
+        const i = this.invitations[a.id].find((x) => x.id === body.p_id)!;
+        this.invitations[a.id] = this.invitations[a.id].filter((x) => x !== i);
+        if (!body.p_accept) return null;
+        (this.joined[a.id] ??= []).push({ businessId: i.businessId, name: i.businessName, role: i.role });
+        return i.businessId;
+      }
+      case 'list_members': return { members: [{ userId: a.id, email: a.email, name: a.name, role: 'owner', joinedAt: '2026-01-01T00:00:00Z' }, ...this.members], invitations: this.sentInvitations };
+      case 'invite_member': {
+        const i = { id: `inv-${this.sentInvitations.length}`, email: body.p_email, role: body.p_role, expiresAt: '2027-01-03T10:00:00Z', expired: false };
+        this.sentInvitations.push(i);
+        return i;
+      }
+      case 'cancel_invitation': this.sentInvitations = this.sentInvitations.filter((i) => i.id !== body.p_id); return null;
+      case 'set_member_role': this.members = this.members.map((m) => (m.userId === body.p_user ? { ...m, role: body.p_role } : m)); return null;
+      case 'remove_member': this.members = this.members.filter((m) => m.userId !== body.p_user); return null;
       case 'admin_customers': {
         const xs = this.accounts.filter((x) => !body.p_product || body.p_product === 'all' || (x.product ?? 'suite') === body.p_product);
         const q = String(body.p_search ?? '').toLowerCase();
@@ -231,8 +261,9 @@ export class MockSupabase {
       }
       case 'admin_customer': {
         const x = this.accounts.find((y) => y.id === body.p_user) ?? a;
-        return { ...this.adminRow(x), lastSignInAt: null, mfaEnabled: false, businessNames: [{ name: x.company, createdAt: '2026-01-01T00:00:00Z' }], payments: [], actions: [] };
+        return { ...this.adminRow(x), lastSignInAt: null, mfaEnabled: false, businessNames: [{ id: x.businessId, name: x.company, createdAt: '2026-01-01T00:00:00Z', teamEnabled: this.teamEnabled }], payments: [], actions: [] };
       }
+      case 'admin_set_team': this.teamEnabled = body.p_enabled as boolean; return null;
       case 'admin_action_log': return empty;
       case 'admin_plans': return [
         { code: 'pro_1y', name: 'Pro — 1 Year', months: 12, product: 'suite', priceInr: this.prices.pro_1y },

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { db } from './supabase';
 import type {
-  BillDetail, BillRow, Company, Expense, ExpenseForm, Item, ItemForm, Membership, Page, PartyForm, PartyWithBalance,
+  BillDetail, BillRow, Company, Expense, ExpenseForm, InviteRole, Item, ItemForm, Membership, Page, PartyForm, PartyWithBalance,
   Payment, PaymentInput, PnL, Profile, VoucherInput, VoucherKind,
 } from './types';
 
@@ -110,7 +110,7 @@ const mode = z.enum(['Cash', 'UPI', 'Bank', 'Cheque']);
 const companySchema = z.object({
   name: text, gstin: text, address: text, city: text, state: text, pincode: text, phone: text, email: text,
   bankName: text, accountNumber: text, ifsc: text, upiId: text, terms: text, salePrefix: text, purchasePrefix: text,
-  logo: text, updatedAt: text,
+  logo: text, updatedAt: text, teamEnabled: z.boolean().default(false),
 });
 
 const itemSchema = z.object({
@@ -172,6 +172,57 @@ export async function listMemberships(userId: string): Promise<Membership[]> {
 /** Creates the signed-in user's business on this website's product (KARVEX or KARVEX Shop). */
 export async function createBusiness(name: string, product: 'suite' | 'shop' = 'suite'): Promise<string> {
   return parse(z.string(), await rpc('create_business', { p_name: name, p_product: product }));
+}
+
+/* Members and invitations (owner), and answering an invitation (invited person). */
+
+const inviteRole = z.enum(['staff', 'accountant']);
+const memberSchema = z.object({
+  userId: z.string(), email: text, name: text, role: z.enum(['owner', 'staff', 'accountant', 'counter']), joinedAt: z.string(),
+});
+const invitationSchema = z.object({ id: z.string(), email: text, role: inviteRole, expiresAt: z.string(), expired: z.boolean(),
+  declinedAt: z.string().nullish().transform((v) => v ?? null) });
+const myInvitationSchema = z.object({ id: z.string(), businessName: text, role: inviteRole, expiresAt: z.string() });
+export type Member = z.infer<typeof memberSchema>;
+export type Invitation = z.infer<typeof invitationSchema>;
+export type MyInvitation = z.infer<typeof myInvitationSchema>;
+
+export async function listMembers(businessId: string): Promise<{ members: Member[]; invitations: Invitation[] }> {
+  return parse(z.object({ members: z.array(memberSchema), invitations: z.array(invitationSchema) }), await rpc('list_members', { p_business: businessId }));
+}
+
+/** Creates the invitation, or renews an open one for the same address. */
+export async function inviteMember(businessId: string, email: string, role: InviteRole): Promise<Invitation> {
+  return parse(invitationSchema, await rpc('invite_member', { p_business: businessId, p_email: email, p_role: role }));
+}
+
+export async function cancelInvitation(businessId: string, id: string): Promise<void> {
+  await rpc('cancel_invitation', { p_business: businessId, p_id: id });
+}
+
+export async function setMemberRole(businessId: string, userId: string, role: InviteRole): Promise<void> {
+  await rpc('set_member_role', { p_business: businessId, p_user: userId, p_role: role });
+}
+
+export async function removeMember(businessId: string, userId: string): Promise<void> {
+  await rpc('remove_member', { p_business: businessId, p_user: userId });
+}
+
+/** Open invitations for the signed-in person's email address. */
+export async function myInvitations(): Promise<MyInvitation[]> {
+  let data: unknown;
+  try { data = await rpc('my_invitations', {}); }
+  catch (e) {
+    // The database does not have invitations yet (app released before the migration): sign-in goes on as before.
+    if (e instanceof ApiError && e.code === 'PGRST202') return [];
+    throw e;
+  }
+  return parse(z.array(myInvitationSchema), data);
+}
+
+/** Joins (returns the business id) or declines (returns null). */
+export async function respondInvitation(id: string, accept: boolean): Promise<string | null> {
+  return parse(z.string().nullable(), await rpc('respond_invitation', { p_id: id, p_accept: accept }));
 }
 
 export async function getCompany(businessId: string): Promise<Company> {
@@ -678,7 +729,7 @@ export async function adminSetProduct(userId: string, product: 'suite' | 'shop')
 const adminCustomerDetailSchema = adminCustomerSchema.extend({
   lastSignInAt: z.string().nullable(),
   mfaEnabled: z.boolean(),
-  businessNames: z.array(z.object({ name: text, createdAt: z.string() })),
+  businessNames: z.array(z.object({ id: z.string().default(''), name: text, createdAt: z.string(), teamEnabled: z.boolean().default(false) })),
   payments: z.array(z.object({
     id: z.string(), plan: z.string(), amountInr: num, paymentReference: text, paymentDate: z.string(), startsAt: z.string(),
     expiresAt: z.string(), activatedAt: z.string(), note: text,
@@ -709,6 +760,11 @@ export async function adminActivatePlan(a: ActivationInput, key: string): Promis
 
 export async function adminSetSuspended(userId: string, suspend: boolean, reason: string): Promise<void> {
   await rpc('admin_set_suspended', { p_user: userId, p_suspend: suspend, p_reason: reason });
+}
+
+/** Lets a company's owner invite people (or stops it). Existing members are not affected. */
+export async function adminSetTeam(businessId: string, enabled: boolean): Promise<void> {
+  await rpc('admin_set_team', { p_business: businessId, p_enabled: enabled });
 }
 
 export async function adminSetPrice(plan: string, price: number | null): Promise<void> {

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Bell, Menu, UserCircle, LogOut, Settings as SettingsIcon, ChevronDown } from 'lucide-react';
+import { Search, Bell, Menu, UserCircle, LogOut, Settings as SettingsIcon, ChevronDown, Building2, Check } from 'lucide-react';
 import { useBusiness } from '@/store/session';
 import { useNotifications, useSearch } from '@/lib/queries';
 import { useDebounced } from '@/lib/hooks';
 import { formatINR } from '@/lib/format';
+import type { Membership } from '@/lib/types';
 import type { ViewKey } from './Sidebar';
 
 interface TopbarProps {
@@ -12,6 +13,9 @@ interface TopbarProps {
   onMenu: () => void;
   onNavigate: (v: ViewKey) => void;
   onLogout: () => void;
+  /** Every company this person can open; with more than one, the account menu switches between them. */
+  companies: Membership[];
+  onSwitchCompany: (businessId: string) => void;
 }
 
 const searchView = (type: string, kind: string): ViewKey => {
@@ -21,8 +25,8 @@ const searchView = (type: string, kind: string): ViewKey => {
   return 'expenses';
 };
 
-export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }: TopbarProps) {
-  const { displayName, initials, email, preferences } = useBusiness();
+export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout, companies, onSwitchCompany }: TopbarProps) {
+  const { displayName, initials, email, preferences, company, businessId } = useBusiness();
   const [query, setQuery] = useState('');
   const debounced = useDebounced(query.trim(), 250);
   const [showResults, setShowResults] = useState(false);
@@ -132,7 +136,25 @@ export default function Topbar({ title, subtitle, onMenu, onNavigate, onLogout }
               <div className="px-3 py-3 border-b border-slate-100">
                 <p className="text-sm font-semibold text-slate-900 truncate">{displayName}</p>
                 <p className="text-xs text-slate-500 truncate">{email}</p>
+                <p className="text-xs text-slate-700 truncate mt-1">{company.name}</p>
               </div>
+              {companies.length > 1 && (
+                <div role="group" aria-label="Switch company" className="border-b border-slate-100 py-1 max-h-48 overflow-y-auto">
+                  <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Switch company</p>
+                  {companies.map((c) => {
+                    const open = c.businessId === businessId;
+                    return (
+                      <button key={c.businessId} aria-current={open ? 'true' : undefined}
+                        onClick={() => { setProfileOpen(false); if (!open) onSwitchCompany(c.businessId); }}
+                        className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-sm text-slate-700">
+                        <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
+                        <span className="flex-1 truncate">{c.name}</span>
+                        {open && <Check className="h-4 w-4 shrink-0 text-brand-700" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <button onClick={() => { onNavigate('account'); setProfileOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 flex items-center gap-2 text-sm text-slate-700">
                 <UserCircle className="h-4 w-4 text-slate-500" /> My Account
               </button>

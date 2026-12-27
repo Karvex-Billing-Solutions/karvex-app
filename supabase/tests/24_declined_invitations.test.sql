@@ -1,0 +1,53 @@
+-- The owner sees that an invited person declined.
+begin;
+select plan(12);
+create temp table t as select tests.create_user('owner@d.local') as owner, tests.create_user('ravi@d.local') as ravi, tests.create_user('other@d.local') as other;
+grant all on t to public;
+alter table t add column biz uuid;
+select tests.login_as(owner) from t;
+update t set biz = public.create_business('Sahil Sea Foods');
+select tests.logout();
+update public.businesses set team_enabled = true;
+select tests.login_as(owner) from t;
+create function pg_temp.inv() returns jsonb language sql as $$ select public.list_members((select biz from t)) -> 'invitations' $$;
+create function pg_temp.decline() returns void language sql as $$ select public.respond_invitation((public.my_invitations() -> 0 ->> 'id')::uuid, false) $$;
+grant execute on function pg_temp.inv(), pg_temp.decline() to public;
+
+select public.invite_member(biz, 'ravi@d.local', 'staff') from t;
+select is(pg_temp.inv() -> 0 ->> 'declined_at', null, 'an open invitation is not declined');
+select tests.login_as(ravi) from t;
+select pg_temp.decline();
+select tests.login_as(owner) from t;
+select ok(pg_temp.inv() -> 0 ->> 'declined_at' is not null and pg_temp.inv() -> 0 ->> 'email' = 'ravi@d.local', 'the owner sees who declined');
+select is(pg_temp.inv() -> 0 ->> 'expired', 'false', 'as declined, not expired');
+select public.invite_member(biz, 'p' || n || '@d.local', 'staff') from t, generate_series(1, 3) n;
+select lives_ok($$select public.invite_member((select biz from t), 'p4@d.local', 'staff')$$, 'a declined invitation does not take one of the 5 places');
+select public.cancel_invitation((select biz from t), (x ->> 'id')::uuid) from jsonb_array_elements(pg_temp.inv()) x where x ->> 'email' like 'p%';
+
+select public.invite_member(biz, 'ravi@d.local', 'accountant') from t;
+select is((select jsonb_agg(x -> 'role') from jsonb_array_elements(pg_temp.inv()) x), '["accountant"]'::jsonb, 'inviting again replaces the declined one');
+select tests.login_as(ravi) from t;
+select public.respond_invitation((public.my_invitations() -> 0 ->> 'id')::uuid, true);
+select tests.login_as(owner) from t;
+select is(pg_temp.inv(), '[]'::jsonb, 'nothing is listed once they have joined');
+
+select public.invite_member(biz, 'other@d.local', 'staff') from t;
+select tests.login_as(other) from t;
+select pg_temp.decline();
+select throws_ok($$select public.cancel_invitation((select biz from t), gen_random_uuid())$$, '42501', null, 'only the owner can dismiss');
+select tests.login_as(owner) from t;
+select is(jsonb_array_length(pg_temp.inv()), 1, 'another declined invitation is listed');
+create temp table d as select (pg_temp.inv() -> 0 ->> 'id')::uuid as id;
+select tests.logout();
+update public.invitations set responded_at = now() - interval '31 days' where id = (select id from d);
+select tests.login_as(owner) from t;
+select is(pg_temp.inv(), '[]'::jsonb, 'it leaves the list after 30 days');
+select tests.logout();
+update public.invitations set responded_at = now() where id = (select id from d);
+grant select on d to public;
+select tests.login_as(owner) from t;
+select lives_ok($$select public.cancel_invitation((select biz from t), (select id from d))$$, 'the owner dismisses it');
+select is(pg_temp.inv(), '[]'::jsonb, 'and it leaves the list');
+select lives_ok($$select public.cancel_invitation((select biz from t), (select id from d))$$, 'a retry is harmless');
+select * from finish();
+rollback;
