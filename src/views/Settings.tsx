@@ -10,7 +10,8 @@ import { todayISO } from '@/lib/format';
 import { companyError } from '@/lib/validation';
 import { useBusy } from '@/lib/useBusy';
 import { logoFromFile } from '@/lib/logo';
-import { Settings as SettingsIcon, Database, Building2, Download } from 'lucide-react';
+import { Settings as SettingsIcon, Database, Building2, Download, Users } from 'lucide-react';
+import Members from '@/components/Members';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -18,7 +19,7 @@ export default function Settings() {
   const { company, preferences, updatePreferences, isOwner, businessId } = useBusiness();
   const { notify } = useToast();
   const [busy, run] = useBusy();
-  const [tab, setTab] = useState<'company' | 'preferences' | 'data'>('company');
+  const [tab, setTab] = useState<'company' | 'members' | 'preferences' | 'data'>('company');
   const [form, setForm] = useState<Company>(company);
   const update = useSave('company', (b, c: Company) => api.updateCompany(b, c));
 
@@ -62,6 +63,7 @@ export default function Settings() {
 
   const tabs = [
     { key: 'company' as const, label: 'Company', icon: Building2 },
+    ...(isOwner ? [{ key: 'members' as const, label: 'Members', icon: Users }] : []),
     { key: 'preferences' as const, label: 'Preferences', icon: SettingsIcon },
     { key: 'data' as const, label: 'Data & Backup', icon: Database },
   ];
@@ -158,6 +160,8 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      {tab === 'members' && isOwner && <Members />}
 
       {tab === 'preferences' && (
         <div className="card p-5">

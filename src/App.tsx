@@ -11,11 +11,13 @@ import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { useConfirm } from '@/components/confirm-context';
 import { useToast } from '@/components/toast-context';
 import { AuthScreen, CreateBusinessScreen, MfaChallengeScreen, ResetPasswordScreen } from '@/views/Auth';
+import JoinCompanyScreen from '@/views/JoinCompany';
 import BusinessProvider from '@/store/BusinessProvider';
 import { PRODUCT, PRODUCT_NAMES, SUPPORT_EMAIL, isAdminAddress } from '@/lib/config';
 import { finishEmailLink, pendingEmailLink, supabase, supabaseConfigured, takeRecovery, tokenLinkKind, tokenLinkResult } from '@/lib/supabase';
 import { envError } from '@/lib/env';
-import { listMemberships, SESSION_EXPIRED_EVENT } from '@/lib/api';
+import { listMemberships, myInvitations, SESSION_EXPIRED_EVENT } from '@/lib/api';
+import type { Membership } from '@/lib/types';
 import { makeQueryClient } from '@/lib/queries';
 import { clearAllDrafts } from '@/lib/drafts';
 import { useOnline } from '@/lib/hooks';
@@ -77,7 +79,13 @@ const pathToView = Object.fromEntries(
   Object.entries(viewPath).map(([k, p]) => [p, k as ViewKey]),
 ) as Record<string, ViewKey>;
 
-function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
+interface ShellProps {
+  onSignOut: () => void | Promise<void>;
+  companies: Membership[];
+  onSwitchCompany: (businessId: string) => void;
+}
+
+function Shell({ onSignOut, companies, onSwitchCompany }: ShellProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const view: ViewKey = pathToView[pathname.replace(/(.)\/$/, '$1')] ?? 'dashboard';
@@ -104,7 +112,8 @@ function Shell({ onSignOut }: { onSignOut: () => void | Promise<void> }) {
     <div className="flex min-h-screen font-sans antialiased text-slate-800">
       <Sidebar active={view} onChange={setView} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={logout} />
       <div className="flex-1 flex flex-col min-w-0">
-        <Topbar title={meta.title} subtitle={meta.subtitle} onMenu={() => setSidebarOpen(true)} onNavigate={setView} onLogout={logout} />
+        <Topbar title={meta.title} subtitle={meta.subtitle} onMenu={() => setSidebarOpen(true)} onNavigate={setView} onLogout={logout}
+          companies={companies} onSwitchCompany={onSwitchCompany} />
         <main className="flex-1 p-4 sm:p-6 w-full max-w-[1440px] mx-auto">
           {view !== 'subscription' && <LicenseNotice onPlans={() => setView('subscription')} />}
           <ErrorBoundary resetKey={view}>
@@ -309,6 +318,15 @@ function CloudRoot() {
     enabled: !!userId && mfaKnown && !needsMfa && !recovery && !isAdminAddress(window.location.hostname, pathname),
   });
 
+  // Invitations to other people's companies. Read once per sign-in: a screen in use is never replaced by one.
+  const invitations = useQuery({
+    queryKey: ['u', userId, 'invitations'], queryFn: myInvitations, enabled: memberships.isSuccess,
+    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1,
+  });
+  const [askLater, setAskLater] = useState<string | null>(null); // user id that chose "Decide later"
+  const [, setOpened] = useState(''); // re-renders after the open company changes (it is kept in localStorage)
+  const openCompany = (uid: string, id: string) => { localStorage.setItem(businessKey(uid), id); setOpened(id); };
+
   const signOut = async () => {
     signingOut.current = true;
     clearAllDrafts();
@@ -350,6 +368,36 @@ function CloudRoot() {
   const user = session.user;
   // Each website shows only its own product's businesses (KARVEX or KARVEX Shop).
   const mine = memberships.data.filter((m) => m.product === PRODUCT);
+  // Invited people are asked before anything else, so they do not set up a second company by mistake.
+  if (invitations.isPending) return <Centered><p className="text-sm text-slate-600">Loading your business…</p></Centered>;
+  if (invitations.isError && mine.length === 0) {
+    return (
+      <Centered>
+        <p className="text-sm font-semibold text-slate-900">Could not check your invitations</p>
+        <p className="text-sm text-slate-600">{invitations.error.message}</p>
+        <div className="flex justify-center gap-2">
+          <button className="btn btn-primary" onClick={() => invitations.refetch()}>Try again</button>
+          <button className="btn btn-secondary" onClick={signOut}>Sign out</button>
+        </div>
+      </Centered>
+    );
+  }
+  if (invitations.data?.length && askLater !== user.id) {
+    return (
+      <JoinCompanyScreen
+        invitations={invitations.data}
+        onJoined={async (id) => {
+          openCompany(user.id, id);
+          await memberships.refetch(); // first, so "Set up your business" never shows in between
+          await invitations.refetch();
+          navigate('/', { replace: true });
+        }}
+        onDeclined={() => invitations.refetch()}
+        onLater={mine.length > 0 ? () => setAskLater(user.id) : undefined}
+        onSignOut={signOut}
+      />
+    );
+  }
   if (mine.length === 0 && memberships.data.length > 0) {
     const other = PRODUCT_NAMES[memberships.data[0].product];
     return (
@@ -376,6 +424,8 @@ function CloudRoot() {
   if (memberships.data.length === 0) {
     return (
       <CreateBusinessScreen
+        email={user.email ?? ''}
+        onCheckInvitations={async () => { const r = await invitations.refetch(); return !r.data || r.data.length > 0; }}
         onCreated={(id) => { localStorage.setItem(businessKey(user.id), id); memberships.refetch(); }}
         onSignOut={signOut}
       />
@@ -395,7 +445,7 @@ function CloudRoot() {
       businessId={current.businessId}
       role={current.role}
     >
-      <Shell onSignOut={signOut} />
+      <Shell onSignOut={signOut} companies={mine} onSwitchCompany={(id) => { openCompany(user.id, id); navigate('/'); }} />
     </BusinessProvider>
   );
 }

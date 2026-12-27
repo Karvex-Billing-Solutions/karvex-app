@@ -133,12 +133,14 @@ select is((select count(*) from pg_proc where pronamespace = 'public'::regnamesp
   0::bigint, 'signed-out visitors can call no function');
 select is((select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef
   and has_function_privilege('authenticated', oid, 'execute')),
-  array['adjust_stock', 'admin_action_log', 'admin_activate_plan', 'admin_customer', 'admin_customers', 'admin_overview', 'admin_plans', 'admin_set_price',
-        'admin_set_product', 'admin_set_suspended', 'can_write', 'cancel_credit_note', 'cancel_expense', 'cancel_payment', 'cancel_voucher',
-        'counter_get_bill', 'counter_items', 'create_business', 'is_counter',
-        'is_member', 'list_counter_logins', 'member_role', 'mfa_satisfied', 'my_audit_business_ids', 'my_business_ids', 'my_counter_business_ids',
-        'my_owned_business_ids', 'my_writable_business_ids', 'platform_admin_status', 'save_credit_note', 'save_expense', 'save_payment', 'save_voucher',
-        'shop_balance_history', 'shop_balances', 'shop_receive_payment', 'shop_receive_stock', 'shop_stock_report', 'subscription_status'],
+  array['adjust_stock', 'admin_action_log', 'admin_activate_plan', 'admin_customer', 'admin_customers', 'admin_overview', 'admin_plans',
+        'admin_set_price', 'admin_set_product', 'admin_set_suspended', 'admin_set_team', 'can_write', 'cancel_credit_note', 'cancel_expense',
+        'cancel_invitation', 'cancel_payment', 'cancel_voucher', 'counter_get_bill', 'counter_items', 'create_business', 'invite_member',
+        'is_counter', 'is_member', 'list_counter_logins', 'list_members', 'member_role', 'mfa_satisfied', 'my_audit_business_ids',
+        'my_business_ids', 'my_counter_business_ids', 'my_invitations', 'my_owned_business_ids', 'my_writable_business_ids',
+        'platform_admin_status', 'remove_member', 'respond_invitation', 'save_credit_note', 'save_expense', 'save_payment', 'save_voucher',
+        'set_member_role', 'shop_balance_history', 'shop_balances', 'shop_receive_payment', 'shop_receive_stock', 'shop_stock_report',
+        'subscription_status'],
   'signed-in users can call only the reviewed SECURITY DEFINER functions');
 
 select tests.logout();

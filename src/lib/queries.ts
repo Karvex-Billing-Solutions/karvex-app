@@ -29,7 +29,7 @@ export function makeQueryClient(): QueryClient {
 /** Kinds of cached data. A save invalidates only the kinds it affects. */
 export type Topic =
   | 'company' | 'bills' | 'bill' | 'openBills' | 'payments' | 'expenses' | 'items' | 'itemOptions' | 'movements'
-  | 'parties' | 'partyOptions' | 'statement' | 'summary' | 'reports' | 'search' | 'creditNotes';
+  | 'parties' | 'partyOptions' | 'statement' | 'summary' | 'reports' | 'search' | 'creditNotes' | 'members';
 
 const AFFECTS = {
   voucher: ['bills', 'bill', 'openBills', 'payments', 'items', 'itemOptions', 'movements', 'parties', 'partyOptions', 'statement', 'summary', 'reports', 'search', 'creditNotes'],
@@ -40,6 +40,7 @@ const AFFECTS = {
   stock: ['items', 'itemOptions', 'movements', 'summary', 'reports'],
   party: ['parties', 'partyOptions', 'statement', 'summary', 'search'],
   company: ['company'],
+  member: ['members'],
 } satisfies Record<string, Topic[]>;
 
 export type Change = keyof typeof AFFECTS;
@@ -65,6 +66,12 @@ export function useCompany() {
   const k = useKey();
   const { businessId } = useBusinessIds();
   return useQuery({ queryKey: k('company'), queryFn: () => api.getCompany(businessId) });
+}
+
+export function useMembers() {
+  const k = useKey();
+  const { businessId } = useBusinessIds();
+  return useQuery({ queryKey: k('members'), queryFn: () => api.listMembers(businessId) });
 }
 
 export function useBills(q: api.BillQuery, enabled = true) {

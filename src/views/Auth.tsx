@@ -245,7 +245,11 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void | Promise<v
 }
 
 /** First sign-in: name the business. The user becomes its owner. */
-export function CreateBusinessScreen({ onCreated, onSignOut }: { onCreated: (id: string) => void; onSignOut: () => void }) {
+export function CreateBusinessScreen({ email, onCreated, onCheckInvitations, onSignOut }: {
+  email: string; onCreated: (id: string) => void; 
+  /** Looks again; false when there is no open invitation. */
+  onCheckInvitations: () => Promise<boolean>; onSignOut: () => void;
+}) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, run] = useBusy();
@@ -268,6 +272,13 @@ export function CreateBusinessScreen({ onCreated, onSignOut }: { onCreated: (id:
         {error && <Message tone="error">{error}</Message>}
         <button type="submit" disabled={busy} className="btn btn-primary w-full !h-10 disabled:opacity-60">{busy ? 'Creating…' : 'Continue'}</button>
       </form>
+      <p className="text-sm text-slate-600 border-t border-slate-100 pt-4">
+        Joining a company that already uses {APP_NAME}? Do not create it again. Ask its owner to invite <strong className="break-all">{email}</strong>, then{' '}
+        <button type="button" disabled={busy} className="text-brand-700 font-medium hover:underline" onClick={() => run(async () => {
+          setError('');
+          if (!await onCheckInvitations()) setError(`No open invitation for ${email} yet.`);
+        })}>check for an invitation</button>.
+      </p>
       <p className="text-center text-sm"><button type="button" className="text-slate-600 hover:underline" onClick={onSignOut}>Sign out</button></p>
     </Frame>
   );
