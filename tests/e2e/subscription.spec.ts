@@ -101,6 +101,18 @@ test('an administrator activates a plan with a payment reference after typing a 
   expect(body.p_key).toMatch(/^[0-9a-f-]{36}$/);
 });
 
+test('the admin customer list shows company names and finds a customer by company', async ({ page }) => {
+  const api = new MockSupabase();
+  api.adminStatus[ALICE.id] = 'ok';
+  await open(page, api, '/admin');
+  await expect(page.getByText('STAGING – test data')).toBeVisible();
+  await expect(page.getByRole('cell', { name: ALICE.company, exact: true })).toBeVisible();
+  await page.getByLabel('Search customers').fill(BOB.company);
+  await expect(page.getByRole('cell', { name: ALICE.company, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: BOB.company, exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: BOB.email })).toBeVisible();
+});
+
 test('the admin panel lists only KARVEX customers and KARVEX plans', async ({ page }) => {
   const shopBob = { ...BOB, product: 'shop' as const };
   const api = new MockSupabase([ALICE, shopBob]);

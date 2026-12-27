@@ -188,7 +188,7 @@ export class MockSupabase {
     const s = this.subscription(x);
     return { userId: x.id, email: x.email, createdAt: '2026-01-01T00:00:00Z', emailConfirmedAt: '2026-01-01T00:00:00Z', state: s.state, plan: s.plan,
       trialStartedAt: s.trialStartedAt, trialEndsAt: s.trialEndsAt, paidStartedAt: s.paidStartedAt, paidUntil: s.paidUntil,
-      suspendedAt: null, suspendedReason: '', businesses: 1, product: x.product ?? 'suite' };
+      suspendedAt: null, suspendedReason: '', businesses: 1, companyNames: [x.company], product: x.product ?? 'suite' };
   }
 
   private defaultRpc(fn: string, a: Account, body: Record<string, unknown>): unknown {
@@ -225,7 +225,9 @@ export class MockSupabase {
       }
       case 'admin_customers': {
         const xs = this.accounts.filter((x) => !body.p_product || body.p_product === 'all' || (x.product ?? 'suite') === body.p_product);
-        return { rows: xs.map((x) => this.adminRow(x)), count: xs.length };
+        const q = String(body.p_search ?? '').toLowerCase();
+        const found = xs.filter((x) => !q || x.email.toLowerCase().includes(q) || x.company.toLowerCase().includes(q) || x.id === q);
+        return { rows: found.map((x) => this.adminRow(x)), count: found.length };
       }
       case 'admin_customer': {
         const x = this.accounts.find((y) => y.id === body.p_user) ?? a;

@@ -661,7 +661,7 @@ const adminCustomerSchema = z.object({
   userId: z.string(), email: text, createdAt: z.string(), emailConfirmedAt: z.string().nullable(), state: licenseState,
   plan: z.string().nullable(), trialStartedAt: z.string().nullable(), trialEndsAt: z.string().nullable(),
   paidStartedAt: z.string().nullable(), paidUntil: z.string().nullable(), suspendedAt: z.string().nullable(),
-  suspendedReason: text, businesses: num, product: productSchema,
+  suspendedReason: text, businesses: num, companyNames: z.array(text).default([]), product: productSchema,
 });
 export type AdminCustomer = z.infer<typeof adminCustomerSchema>;
 

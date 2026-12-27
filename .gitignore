@@ -36,3 +36,6 @@ test-results/
 playwright-report/
 coverage/
 .wrangler/
+
+# Supabase CLI local data
+supabase/.temp/
