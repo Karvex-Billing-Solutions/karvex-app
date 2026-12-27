@@ -21,6 +21,20 @@ export function isAdminAddress(host: string, path: string): boolean {
   return onProdDomain(host) ? host === ADMIN_HOST : path.replace(/\/$/, '') === '/admin';
 }
 
+/* The staging database (Supabase project karvex-billing-app), used by local development and the staging site. */
+const STAGING_DB_HOST = 'buekdcijlltntijvvvmw.supabase.co';
+
+/** Whether the admin panel is working on test data. Decided by the database the app is connected to, not by
+ * the web address, so a local copy pointed at production is not shown as staging. Anything not known to be
+ * a test database counts as production. */
+export function isTestDatabase(supabaseUrl: string | undefined): boolean {
+  try {
+    return [STAGING_DB_HOST, 'localhost', '127.0.0.1'].includes(new URL(supabaseUrl ?? '').hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** The customer app's home, as a link from the admin panel. */
 export function customerAppUrl(host: string): string {
   return onProdDomain(host) ? `https://${APP_HOST}/` : '/';

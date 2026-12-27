@@ -8,7 +8,8 @@ import * as api from '@/lib/api';
 import { requestKey, useDebounced } from '@/lib/hooks';
 import { formatINR, fmtDay, todayISO } from '@/lib/format';
 import { fmtDateTime, stateLabel, statePill } from '@/lib/license';
-import { PRODUCT_NAMES, customerAppUrl, type Product } from '@/lib/config';
+import { PRODUCT_NAMES, customerAppUrl, isTestDatabase, type Product } from '@/lib/config';
+import { env } from '@/lib/env';
 import Modal from '@/components/Modal';
 import Field, { inputClass } from '@/components/Field';
 import Pager from '@/components/Pager';
@@ -68,6 +69,16 @@ function useAdminSessionLimits(onTimeout: (reason: string) => void | Promise<voi
   }, []);
 }
 
+/** Says which database this panel changes, so staging and production are not mixed up. */
+function EnvironmentLabel() {
+  const test = isTestDatabase(env?.supabaseUrl);
+  return (
+    <p className={`px-4 py-1.5 text-center text-sm font-semibold text-white ${test ? 'bg-emerald-700' : 'bg-red-700'}`}>
+      {test ? 'STAGING – test data' : 'PRODUCTION – real customers'}
+    </p>
+  );
+}
+
 export default function AdminPanel({ userId, email, onSignOut, onTimeout }: Props) {
   useAdminSessionLimits(onTimeout);
   const [view, setView] = useState<'customers' | 'security'>('customers');
@@ -76,6 +87,7 @@ export default function AdminPanel({ userId, email, onSignOut, onTimeout }: Prop
 
   const frame = (body: React.ReactNode) => (
     <div className="min-h-screen bg-slate-100 font-sans text-slate-800">
+      <EnvironmentLabel />
       <header className="bg-slate-950 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-amber-300" />
@@ -155,7 +167,7 @@ function AdminHome({ userId }: { userId: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-48 sm:w-64">
               <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input value={query} maxLength={200} onChange={(e) => { setQuery(e.target.value); setPage(0); }} placeholder="Search email or user id" className={`${inputClass} pl-9`} />
+              <input value={query} maxLength={200} onChange={(e) => { setQuery(e.target.value); setPage(0); }} aria-label="Search customers" placeholder="Search company, email or user id" className={`${inputClass} pl-9`} />
             </div>
             <select aria-label="Plan state" className={`${inputClass} !w-auto`} value={state} onChange={(e) => { setState(e.target.value as typeof state); setPage(0); }}>
               {STATES.map((s) => <option key={s} value={s}>{s === 'all' ? 'All states' : stateLabel[s]}</option>)}
@@ -165,12 +177,13 @@ function AdminHome({ userId }: { userId: string }) {
         {customers.isError && <div className="p-3"><LoadError error={customers.error} onRetry={() => customers.refetch()} /></div>}
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Email</th><th>Signed up</th><th>State</th><th>Trial ends</th><th>Paid until</th><th className="text-right">Businesses</th></tr></thead>
+            <thead><tr><th>Company</th><th>Email</th><th>Signed up</th><th>State</th><th>Trial ends</th><th>Paid until</th><th className="text-right">Businesses</th></tr></thead>
             <tbody>
-              {customers.isPending && <tr><td colSpan={6} className="empty-state">Loading…</td></tr>}
-              {customers.data?.rows.length === 0 && <tr><td colSpan={6} className="empty-state">No customers match.</td></tr>}
+              {customers.isPending && <tr><td colSpan={7} className="empty-state">Loading…</td></tr>}
+              {customers.data?.rows.length === 0 && <tr><td colSpan={7} className="empty-state">No customers match.</td></tr>}
               {customers.data?.rows.map((c) => (
                 <tr key={c.userId} className="cursor-pointer" onClick={() => setOpenId(c.userId)}>
+                  <td className="text-slate-800 break-words max-w-[16rem]">{c.companyNames.join(', ') || '—'}</td>
                   <td className="text-slate-800">{c.email}{!c.emailConfirmedAt && <span className="ml-2 pill pill-neutral">unverified</span>}</td>
                   <td className="whitespace-nowrap text-slate-500">{fmtDay(c.createdAt.slice(0, 10))}</td>
                   <td><span className={`pill ${statePill[c.state]}`}>{stateLabel[c.state]}</span></td>
